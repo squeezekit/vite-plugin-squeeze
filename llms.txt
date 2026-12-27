@@ -1,0 +1,29 @@
+# @squeezekit/vite-plugin-squeeze
+
+> The SqueezeKit bundle: two Vite plugins that make a whole project smaller at build time with one line. `squeezeWeb()` is for websites and `squeezeGame()` is for games with three.js, Babylon.js, PlayCanvas, PixiJS and PixiJS 3D. Both shrink images, fonts, videos, sounds and glTF models.
+
+Install it with `npm install -D @squeezekit/vite-plugin-squeeze`, import `squeezeWeb` or `squeezeGame`, and add it to `plugins` in `vite.config.ts`. It needs Vite 8 or later and Node.js 26 or later, and works without options. There is no default export.
+
+Important details:
+
+- It contains the SqueezeKit plugins for images, fonts, 3D, audio and video. Do not add them to the same config.
+- A site that contains a game only needs `squeezeGame()`.
+- Videos and sounds need ffmpeg, which the user installs. Without it, they stay as they are.
+- Only `squeezeGame()` changes textures that scripts load, and puts the decoders of an engine into the build.
+- Textures that contain numbers, such as normal maps and masks, stay exactly the same. `textures.data` adds more of them.
+- `squeezeWeb({ budget: '1 MB' })` warns when a page downloads more, and `{ scripts: '200 kB', onExceed: 'fail' }` has limits for each kind of file. Images that scripts show are not counted.
+- In `squeezeGame()`, `budget: 'crazygames'` or `'poki'` checks the rules of these portals, and `initial` says what the game loads before it starts.
+- `vite dev` uses the original files.
+- Settings go into the options, or into `SQUEEZEKIT_WEB_*` and `SQUEEZEKIT_GAME_*` environment variables. There are no command line flags.
+- The license is BUSL-1.1, not an open source license. It is free for people and companies with up to US $500,000 a year and up to 50 people. Larger companies need the [bundle license](https://github.com/squeezekit/vite-plugin-squeeze-images/blob/main/docs/license.md), from US $99 a month. It covers all SqueezeKit packages.
+
+## Documentation
+
+- [Options of squeezeWeb()](docs/web.md): every option with type, default and example, and the environment variables
+- [Options of squeezeGame()](docs/game.md): the same for games
+- [How squeezeGame() works](docs/how-it-works.md): the build steps, and what to know about browsers and limits
+
+## Optional
+
+- [Skill for websites](skills/squeezekit-web/SKILL.md) and [skill for games](skills/squeezekit-game/SKILL.md): step-by-step instructions, included in the npm package and linked with `npx skills sync --include @squeezekit/vite-plugin-squeeze`
+- [Changelog](CHANGELOG.md)

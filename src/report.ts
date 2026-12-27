@@ -1,0 +1,126 @@
+import { Messages, count, formatBytes, type ReportLevel } from '@squeezekit/core'
+import type { Logger } from 'vite'
+import type { Verdict } from './budget.ts'
+import type { Loaded, Measurements } from './measure.ts'
+import type { OtherServer } from './offline.ts'
+import { PORTALS, type Budget } from './options.ts'
+import { NAME } from './parts.ts'
+
+interface TextureEntry {
+  before: number
+  after: number
+  width: number
+  height: number
+  exact: boolean
+  from: { width: number; height: number } | undefined
+}
+
+export interface Summary {
+  engines: string[]
+  measurements: Measurements
+  servers: readonly OtherServer[]
+  leftOut: readonly string[]
+  budget: Budget | undefined
+  verdict: Verdict | undefined
+}
+
+const memoryOf = (list: Loaded[]): number => list.reduce((sum, { memory }) => sum + memory, 0)
+
+/** The largest ones, or all of them. */
+const listed = (list: Loaded[], all: boolean): string[] =>
+  (all ? list : list.slice(0, 3)).map(
+    ({ name, memory, details }) => `    ${name}  ${formatBytes(memory)}, ${details}`,
+  )
+
+/** Collects what happened during a build and prints it once at the end. */
+export class Report extends Messages {
+  readonly #textures = new Map<string, TextureEntry>()
+
+  constructor(root: string, logger: Pick<Logger, 'info' | 'warn'>, level: ReportLevel) {
+    super(NAME, root, logger, level)
+  }
+
+  texture(file: string, entry: TextureEntry): void {
+    this.#textures.set(this.relative(file), entry)
+  }
+
+  #textureLines(verbose: boolean): string[] {
+    const entries = [...this.#textures].toSorted(([a], [b]) => (a < b ? -1 : 1))
+    if (entries.length === 0) return []
+    const sum = (key: 'before' | 'after'): number =>
+      entries.reduce((total, [, entry]) => total + entry[key], 0)
+    const [before, after] = [sum('before'), sum('after')]
+    const { created, cached } = this.counts
+    const lines = [
+      `  Textures         ${count(entries.length, 'file')} from scripts, ${formatBytes(before)} -> ${formatBytes(after)} ` +
+        `(${Math.round((after / before - 1) * 100)}%), ${created} created, ${cached} from cache`,
+    ]
+    const reduced = entries.filter(([, { from }]) => from).length
+    if (reduced > 0)
+      lines.push(`                   ${count(reduced, 'texture')} got fewer pixels because of "maxSize"`)
+    if (!verbose) return lines
+    for (const [file, { before: from, after: to, exact }] of entries) {
+      lines.push(
+        `    ${file}  ${formatBytes(from)} -> ${formatBytes(to)}${exact ? ', exact, because it holds numbers' : ''}`,
+      )
+    }
+    return lines
+  }
+
+  print({ engines, measurements, servers, leftOut, budget, verdict }: Summary): void {
+    const { files, total, start, textures, models, sounds, unmatched } = measurements
+    const verbose = this.level === 'verbose'
+    if (this.level !== false) {
+      const lines = [
+        [...engines, count(files, 'file'), formatBytes(total)].join(', '),
+        ...this.#textureLines(verbose),
+      ]
+      lines.push(
+        start.least === start.most
+          ? `  Start            ${formatBytes(start.least)}`
+          : `  Start            ${start.least > 0 ? `between ${formatBytes(start.least)} and` : 'at most'} ${formatBytes(start.most)}. "initial" can say what loads first`,
+      )
+      const loaded = [...textures, ...models].toSorted((a, b) => b.memory - a.memory)
+      if (loaded.length > 0) {
+        const parts = [
+          textures.length > 0 && `${count(textures.length, 'texture')} ${formatBytes(memoryOf(textures))}`,
+          models.length > 0 && `${count(models.length, 'model')} ${formatBytes(memoryOf(models))}`,
+        ].filter((part) => part !== false)
+        lines.push(
+          `  Graphics memory  ${formatBytes(memoryOf(loaded))} when all is loaded: ${parts.join(', ')}`,
+        )
+        lines.push(...listed(loaded, verbose))
+      }
+      if (sounds.length > 0) {
+        lines.push(
+          `  Sound memory     ${formatBytes(memoryOf(sounds))} when Web Audio decodes all of them: ${count(sounds.length, 'sound')}`,
+          ...listed(sounds, verbose),
+        )
+      }
+      if (servers.length > 0 && budget?.otherServers !== false) {
+        lines.push(`  Other servers    ${count(servers.length, 'file')} can come from the internet:`)
+        for (const { url, users } of servers) lines.push(`    ${url}  (${users.join(', ')})`)
+      }
+      if (leftOut.length > 0) {
+        lines.push(
+          `  Left out         decoders that no file needs: ${leftOut.join(', ')}. "offline": "all" adds them`,
+        )
+      }
+      if (budget && verdict) {
+        const title = budget.portal ? PORTALS[budget.portal].title : 'Budget'
+        const { problems, notes } = verdict
+        const result = problems.length > 0 ? count(problems.length, 'problem') : 'fits'
+        lines.push(
+          `  ${title.padEnd(15)}  ${problems.length === 0 && notes.length > 0 ? 'fits, as far as the build knows' : result}`,
+        )
+        for (const note of notes) lines.push(`    ${note}`)
+      }
+      if (verbose)
+        for (const [where, reason] of this.reasons) lines.push(`  skipped ${where.trim()}: ${reason}`)
+      this.info(lines.join('\n'))
+    }
+    for (const pattern of unmatched) this.warn(`"initial" contains "${pattern}", but no file matches it.`)
+    this.#textures.clear()
+    this.clear()
+  }
+}

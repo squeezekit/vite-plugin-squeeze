@@ -1,0 +1,96 @@
+{
+  "name": "@squeezekit/vite-plugin-squeeze",
+  "version": "0.3.0",
+  "description": "Vite plugins that make a whole website or web game smaller at build time: images, fonts, videos, sounds, 3D models and textures.",
+  "keywords": [
+    "avif",
+    "babylonjs",
+    "canvas",
+    "crazygames",
+    "fonts",
+    "game",
+    "gamedev",
+    "image-optimization",
+    "performance",
+    "pixijs",
+    "playcanvas",
+    "poki",
+    "squeezekit",
+    "textures",
+    "three",
+    "threejs",
+    "vite",
+    "vite-plugin",
+    "webgl",
+    "webgpu",
+    "website"
+  ],
+  "homepage": "https://github.com/squeezekit/vite-plugin-squeeze#readme",
+  "bugs": "https://github.com/squeezekit/vite-plugin-squeeze/issues",
+  "license": "BUSL-1.1",
+  "author": "Enes Çağlar",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/squeezekit/vite-plugin-squeeze.git"
+  },
+  "funding": "https://github.com/squeezekit/vite-plugin-squeeze-images/blob/main/docs/license.md",
+  "files": [
+    "dist",
+    "docs",
+    "draco",
+    "skills",
+    "llms.txt",
+    "CHANGELOG.md"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsdown",
+    "dev": "tsdown --watch",
+    "test": "vp test run",
+    "check": "vp fmt --check && vp lint && tsc -p .",
+    "fix": "vp fmt && vp lint --fix",
+    "prepack": "npm run build"
+  },
+  "dependencies": {
+    "@squeezekit/core": "^0.3.0",
+    "@squeezekit/vite-plugin-squeeze-3d": "^0.3.0",
+    "@squeezekit/vite-plugin-squeeze-audio": "^0.3.0",
+    "@squeezekit/vite-plugin-squeeze-fonts": "^0.3.0",
+    "@squeezekit/vite-plugin-squeeze-images": "^0.3.0",
+    "@squeezekit/vite-plugin-squeeze-video": "^0.3.0",
+    "magic-string": "^1.5.3",
+    "sharp": "^0.35.6"
+  },
+  "devDependencies": {
+    "@babylonjs/core": "^9.40.0",
+    "@babylonjs/loaders": "^9.40.0",
+    "@fontsource-variable/schibsted-grotesk": "^6.0.0",
+    "@pixi/3d": "^0.2.1",
+    "@types/node": "^26.6.12",
+    "pixi.js": "^8.24.0",
+    "playcanvas": "^2.25.0",
+    "three": "^0.188.0",
+    "tsdown": "^0.23.12",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vite-plus": "^1.12.0"
+  },
+  "peerDependencies": {
+    "vite": "^8.0.0"
+  },
+  "engines": {
+    "node": ">=26.0.0"
+  }
+}

@@ -1,0 +1,172 @@
+import { readFile } from 'node:fs/promises'
+import path from 'node:path'
+import { digest, fingerprint, originOf, safeStem, setOrigin, type Cache } from '@squeezekit/core'
+import {
+  QUALITY_VERSION,
+  TEXTURE_TOOLS,
+  encodeTexture,
+  fitTexture,
+  inspectTexture,
+  sizeOfTexture,
+  type Size,
+} from '@squeezekit/core/textures'
+import { createFilter, type ResolvedConfig } from 'vite'
+import { isData } from './kind.ts'
+import type { ResolvedTextures } from './options.ts'
+import { NAME } from './parts.ts'
+import { unusualPng } from './png.ts'
+import type { Report } from './report.ts'
+
+/** Raise this when the same options and tools give other textures than before. */
+const VERSION = 1
+
+/** WebP files cannot have longer sides. */
+const LONGEST_WEBP = 16_383
+
+export interface TextureFacts extends Size {
+  /** The path of the original file. */
+  original: string
+  /** Bytes of the original file and of the one in the output. */
+  before: number
+  after: number
+}
+
+/** What the cache keeps about a texture. */
+interface Decision {
+  /** The name of the new file. Without one, the original stays. */
+  name?: string
+  /** The name says that it is lossless, for the report. */
+  exact?: boolean
+  size: Size
+  from?: Size
+  reason?: string
+}
+
+export interface Textures {
+  /** Creates a smaller texture. Without one, the original stays. */
+  squeeze(file: string): Promise<string | undefined>
+  /** What is known about a file in the output, by the path of the original or the new file. */
+  facts(file: string): TextureFacts | undefined
+}
+
+export interface TextureTools {
+  config: ResolvedConfig
+  cache: Cache
+  options: ResolvedTextures
+  report: Report
+  onError: 'fail' | 'warn'
+  /** Folders with files of other plugins. */
+  foreign: string[]
+}
+
+const inside = (folder: string, file: string): boolean => !path.relative(folder, file).startsWith('..')
+
+/** Decides what happens with a texture, and creates the new file. */
+async function decide(
+  file: string,
+  input: Uint8Array,
+  { cache, options, key, data }: { cache: Cache; options: ResolvedTextures; key: string; data: boolean },
+): Promise<Decision> {
+  const info = await inspectTexture(input)
+  if (!info) throw new Error('this is not an image that sharp can read')
+  const { width, height } = info
+  const keep = (reason: string): Decision => ({ size: { width, height }, reason })
+  if (info.animated) return keep('it is animated')
+  if (info.turned) return keep('it is turned by its metadata')
+  // Some games read these numbers with their own code, because browsers only keep 8 bits.
+  if (info.bits > 8) return keep(`it has ${info.bits} bits for each number`)
+  if (info.profile) return keep('it has a color profile other than sRGB')
+  const unusual = unusualPng(input)
+  if (unusual) return keep(unusual)
+
+  const size = fitTexture(info, options.maxSize)
+  if (Math.max(size.width, size.height) > LONGEST_WEBP) return keep('it is too large for WebP')
+  const smaller = size.width < width || size.height < height
+  if (!smaller && (info.format === 'webp' || info.format === 'avif')) return keep('it is already compressed')
+  const exact = data || (await isData(file, input))
+  // Without any loss, a JPEG would grow a lot. It is not exact anyway.
+  if (exact && info.lossy && !smaller) return keep('it holds numbers, and would be larger without any loss')
+  // Without any loss, AVIF files are larger than WebP files.
+  const format = exact ? (info.lossy ? 'jpeg' : 'webp') : options.format
+  const name = `${safeStem(file, 'texture')}.${format === 'jpeg' ? 'jpg' : format}`
+  const variant = await cache.store(key, name, () =>
+    encodeTexture({
+      input,
+      format,
+      kind: exact ? 'data' : 'color',
+      size,
+      settings: format === 'jpeg' ? {} : options.encode[format],
+      chosen: format === 'jpeg' ? [] : options.chosen[format],
+    }),
+  )
+  if (!smaller && variant.bytes >= input.byteLength) return keep('it cannot get smaller')
+  return { name, exact, size, ...(smaller ? { from: { width, height } } : {}) }
+}
+
+/** Makes the textures smaller that scripts load. */
+export function createTextures(tools: TextureTools): Textures {
+  const { config, cache, options, report, onError, foreign } = tools
+  const resolve = { resolve: config.root }
+  const accepts = createFilter(options.include, options.exclude, resolve)
+  const chosenData = options.data === null ? () => false : createFilter(options.data, null, resolve)
+  const known = new Map<string, TextureFacts>()
+  const results = new Map<string, Promise<string | undefined>>()
+
+  const run = async (file: string): Promise<string | undefined> => {
+    const input = await readFile(file)
+    if (!accepts(file)) {
+      const size = await sizeOfTexture(input)
+      if (size) known.set(file, { ...size, original: file, before: input.length, after: input.length })
+      return undefined
+    }
+    const data = chosenData(file)
+    // The name decides about the kind of a texture, so the same content can give two files.
+    const key = digest(
+      input,
+      path.basename(file),
+      fingerprint([VERSION, QUALITY_VERSION, TEXTURE_TOOLS, data, { ...options, include: 0, exclude: 0 }]),
+    )
+    const about = await cache.find(key, 'about.json')
+    let decision: Decision
+    if (about) decision = JSON.parse(await readFile(about.file, 'utf8')) as Decision
+    else {
+      decision = await decide(file, input, { cache, options, key, data })
+      await cache.store(key, 'about.json', async () => Buffer.from(JSON.stringify(decision)))
+    }
+    const variant = decision.name ? await cache.find(key, decision.name) : undefined
+    if (!variant) {
+      known.set(file, { ...decision.size, original: file, before: input.length, after: input.length })
+      if (decision.reason) report.skipped(report.relative(file), '', decision.reason)
+      return undefined
+    }
+    const facts = { ...decision.size, original: file, before: input.length, after: variant.bytes }
+    known.set(file, facts).set(variant.file, facts)
+    setOrigin(variant.file, file)
+    report.variant(variant.file, Boolean(about))
+    report.texture(file, { ...facts, exact: decision.exact ?? false, from: decision.from })
+    return variant.file
+  }
+
+  return {
+    facts: (file) => known.get(path.normalize(file)),
+    squeeze(input) {
+      const file = path.normalize(input)
+      // Images in markup belong to `squeezeImages()`, and those of this plugin are finished.
+      if (originOf(file) || foreign.some((folder) => inside(folder, file))) return Promise.resolve(undefined)
+      let result = results.get(file)
+      if (!result) {
+        result = run(file).catch((error: unknown) => {
+          const reason = error instanceof Error ? error.message : String(error)
+          const message = `Cannot change the texture ${report.relative(file)}: ${reason}.`
+          if (onError === 'fail') {
+            throw Object.assign(new Error(message, { cause: error }), { id: file, plugin: NAME })
+          }
+          report.warn(message)
+          return undefined
+        })
+        results.set(file, result)
+      }
+      return result
+    },
+  }
+}

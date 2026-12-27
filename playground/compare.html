@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>wait</title>
+    <style>
+      body {
+        background: #222;
+        color: #fff;
+        font: 12px monospace;
+      }
+      iframe {
+        width: 100%;
+        height: 330px;
+        border: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <script type="module">
+      // Opens the game without and with the plugin, and compares their pictures. `?three` or
+      // `?three&webgpu`. The result is in `window.report`.
+      const [engine, webgpu] = location.search.slice(1).split('&')
+      const wait = (ms) => new Promise((done) => setTimeout(done, ms))
+      const open = async (name) => {
+        const frame = document.createElement('iframe')
+        frame.src = `./${engine}/${name}/index.html${webgpu ? '?webgpu' : ''}`
+        document.body.append(name, frame)
+        for (let i = 0; i < 900 && !frame.contentWindow.game; i++) await wait(100)
+        return frame.contentWindow.game ?? { errors: ['the game did not start'], pictures: {}, outside: [] }
+      }
+      const pixels = (canvas) => canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data
+      const difference = (a, b) => {
+        let [sum, large, colors] = [0, 0, new Set()]
+        for (let i = 0; i < a.length; i += 4) {
+          const most = Math.max(...[0, 1, 2].map((k) => Math.abs(a[i + k] - b[i + k])))
+          sum += most
+          if (most > 24) large++
+          colors.add((a[i] << 16) | (a[i + 1] << 8) | a[i + 2])
+        }
+        const count = a.length / 4
+        return {
+          average: Number((sum / count).toFixed(3)),
+          large: Number(((large / count) * 100).toFixed(3)),
+          colors: colors.size,
+        }
+      }
+      const before = await open('before')
+      const report = {
+        engine,
+        before: { device: before.device, errors: before.errors, outside: before.outside },
+      }
+      for (const name of ['after', 'absolute']) {
+        const { device, errors, outside, pictures } = await open(name)
+        const scenes = Object.fromEntries(
+          Object.entries(before.pictures).map(([scene, picture]) => [
+            scene,
+            pictures[scene] ? difference(pixels(picture), pixels(pictures[scene])) : 'missing',
+          ]),
+        )
+        report[name] = { device, errors, outside, scenes }
+      }
+      window.report = report
+      document.title = 'done'
+    </script>
+  </body>
+</html>
