@@ -1,0 +1,12 @@
+{
+  "name": "squeezekit",
+  "version": "0.3.0",
+  "description": "Skills that set up and configure SqueezeKit, a set of Vite plugins that make websites and web games smaller at build time: textures, glTF models, sounds, videos, images and fonts.",
+  "author": {
+    "name": "Enes Çağlar"
+  },
+  "homepage": "https://github.com/squeezekit/vite-plugin-squeeze#readme",
+  "repository": "https://github.com/squeezekit/vite-plugin-squeeze",
+  "license": "BUSL-1.1",
+  "keywords": ["vite", "threejs", "pixijs", "gltf", "textures", "game"]
+}

@@ -40,6 +40,8 @@ Run `npm run check` and `npm test` before you say that something is done. After 
 | `src/report.ts`      | What is printed after a build                                                              |
 | `draco/`             | The Draco decoder for engines that bring none along, an unchanged copy                     |
 | `playground/`        | A small game for each engine, built without and with the plugin                            |
+| `context7.json`      | What Context7 tells AI assistants about the package                                        |
+| `.claude-plugin/`    | Makes the skills a plugin for Claude. Its version has to match `package.json`              |
 
 ## Rules
 

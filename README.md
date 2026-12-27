@@ -9,6 +9,8 @@ Makes a whole website or web game smaller at build time, with one line. It conta
 | A website    | `squeezeWeb()`  |
 | A web game   | `squeezeGame()` |
 
+Use it to compress the textures, glTF models and sounds of a three.js or PixiJS game, or to optimize the images, fonts and videos of a website, without a separate asset step.
+
 _This is the bundle of [SqueezeKit](https://github.com/squeezekit), a family of Vite plugins that make websites lighter._
 
 **Free for personal projects and small companies.** Companies with more than US $500,000 a year or more than 50 people [need the bundle license](https://github.com/squeezekit/vite-plugin-squeeze-images/blob/main/docs/license.md#prices). It covers both functions and all SqueezeKit packages.
@@ -89,7 +91,7 @@ squeezeGame({
   Poki             fits
 ```
 
-This is the small game in `playground/`. Its textures and models went from 2.22 MB to 639 kB. It looks the same in all five engines, with WebGL and WebGPU, while every other server is blocked.
+This is the small game in `playground/`. With three.js, its textures and models went from 2.22 MB to 639 kB. With PixiJS alone, they went to 843 kB, because the plugin only uses Meshopt when it knows the glTF loader. The game looks the same in all five engines, with WebGL and WebGPU, while every other server is blocked.
 
 ## Documentation
 
@@ -104,6 +106,12 @@ The package contains a skill for websites and one for games. They teach your cod
 
 ```bash
 npx skills sync --include @squeezekit/vite-plugin-squeeze
+```
+
+You can also install the skills from GitHub:
+
+```bash
+npx skills add squeezekit/vite-plugin-squeeze
 ```
 
 There is also an [llms.txt](llms.txt) with a short summary and links to all documentation.

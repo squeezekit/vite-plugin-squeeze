@@ -1,0 +1,13 @@
+{
+  "$schema": "https://context7.com/schema/context7.json",
+  "projectTitle": "SqueezeKit for Vite",
+  "description": "Vite plugins that make websites and web games smaller at build time. squeezeGame() compresses the textures, glTF models, sounds, videos, images and fonts of games made with three.js, Babylon.js, PlayCanvas, PixiJS and PixiJS 3D. squeezeWeb() is for websites.",
+  "folders": ["docs"],
+  "rules": [
+    "Requires Vite 8 or later and Node.js 26 or later.",
+    "Use squeezeGame() for games and for sites that contain a game, and squeezeWeb() for other websites. Do not add both.",
+    "Import { squeezeGame } or { squeezeWeb } by name. There is no default export.",
+    "Videos and sounds need ffmpeg. Without it, they stay as they are.",
+    "The license is BUSL-1.1, not an open source license. It is free for people and for companies with up to US $500,000 a year and up to 50 people. Larger companies need a paid license."
+  ]
+}
