@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
-  <title>SqueezeKit Game</title>
+  <title>Squeeze</title>
   <path fill="#FFD166" d="M30 8H98C112 8 121 18 118 31C115 42 109 48 109 58C109 72 116 83 119 96C122 109 112 120 98 120H30C16 120 6 109 9 96C12 83 19 72 19 58C19 48 13 42 10 31C7 18 16 8 30 8Z"/>
-  <path fill="none" stroke="#B35C00" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" d="M49 84V104M39 94H59"/><circle cx="74" cy="100" r="6" fill="#B35C00"/><circle cx="86" cy="88" r="6" fill="#B35C00"/>
+  <rect fill="#B35C00" x="21" y="77.5" width="86" height="33" rx="16.5"/><path fill="none" stroke="#FFD166" stroke-width="6.4" stroke-linecap="round" stroke-linejoin="round" d="M41 86.4V101.6M33.4 94H48.6"/><circle cx="72.5" cy="89.5" r="3" fill="#FFD166"/><circle cx="72.5" cy="98.5" r="3" fill="#FFD166"/><path fill="none" stroke="#FFD166" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round" d="M79.5 101.2L83.4 86.8M88.5 101.2L92.4 86.8"/>
   <path fill="none" stroke="#241A12" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" d="M34 38L50 50L34 62M94 38L78 50L94 62"/>
 </svg>
