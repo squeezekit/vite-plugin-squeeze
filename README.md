@@ -1,4 +1,4 @@
-<img src="https://raw.githubusercontent.com/squeezekit/vite-plugin-squeeze/main/.github/brand/icon.svg" width="96" height="96" alt="" />
+<img src="https://raw.githubusercontent.com/squeezekit/vite-plugin-squeeze/main/.github/brand/banner.png" width="100%" alt="Squeeze: makes websites and web games smaller" />
 
 # @squeezekit/vite-plugin-squeeze
 
