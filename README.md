@@ -116,6 +116,21 @@ npx skills add squeezekit/vite-plugin-squeeze
 
 There is also an [llms.txt](llms.txt) with a short summary and links to all documentation.
 
+## Roadmap
+
+Ideas for the next versions. They have no dates yet, and the order can change. If you need one of them, or something else, please [open an issue](https://github.com/squeezekit/vite-plugin-squeeze/issues).
+
+For games:
+
+- **Texture atlases.** Put many small images into one texture.
+- **Smaller textures for small screens.** Create `@1x` files from `@2x` files.
+- **Sharp text at any size.** Create MSDF fonts from normal ones.
+- **A progress bar with real numbers.** Tell your game how many bytes it has to load.
+- **Workers.** Change textures and URLs in their code too.
+- **Files that stay as they are today:** loose KTX2 and HDR files, and fonts that scripts load.
+
+For websites and games, everything that the single plugins get: [images](https://github.com/squeezekit/vite-plugin-squeeze-images#roadmap), [fonts](https://github.com/squeezekit/vite-plugin-squeeze-fonts#roadmap), [3D models](https://github.com/squeezekit/vite-plugin-squeeze-3d#roadmap), [sounds](https://github.com/squeezekit/vite-plugin-squeeze-audio#roadmap) and [videos](https://github.com/squeezekit/vite-plugin-squeeze-video#roadmap).
+
 ## Contributing
 
 Bug reports and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
