@@ -13,7 +13,7 @@ const read = (file: string): Promise<string> => readFile(path.join(root, file), 
 const skills = {
   'skills/squeezekit-web': { copies: ['web.md'], run: plugins.squeezeWeb },
   'skills/squeezekit-game': {
-    copies: ['game.md', 'how-it-works.md', 'progress-bar.md'],
+    copies: ['game.md', 'atlas.md', 'how-it-works.md', 'progress-bar.md'],
     run: plugins.squeezeGame,
   },
 }
@@ -137,6 +137,16 @@ it('imports for the game exist', async () => {
     }
   }
   expect(imports).toBeGreaterThan(5)
+})
+
+it('the types for "?atlas" are published', async () => {
+  const { exports, files } = JSON.parse(await read('package.json')) as {
+    exports: Record<string, object>
+    files: string[]
+  }
+  expect(texts.get('docs/atlas.md')).toContain('<reference types="@squeezekit/vite-plugin-squeeze/client" />')
+  expect(exports['./client']).toEqual({ types: './client.d.ts' })
+  expect(files).toContain('client.d.ts')
 })
 
 describe.each(Object.entries(skills))('%s', (skill, { copies, run }) => {

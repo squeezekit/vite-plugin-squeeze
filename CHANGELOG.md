@@ -4,6 +4,9 @@ This project follows [Semantic Versioning](https://semver.org).
 
 ## Unreleased
 
+- Games can import a folder as a texture atlas, with `import tiles from './sprites/tiles?atlas'`. It works with PixiJS, Phaser, three.js and other engines, and also in `vite dev`
+- Sound sprites work with `squeezeWeb()` and `squeezeGame()`, with `import effects from './effects?sprite'`. They also work when sounds are turned off, and the report counts their memory
+- `squeezeGame()` knows avatars. The report shows what `.vrm` files need, and the build has the decoders for them
 - `textures.smallScreens` in `squeezeGame()` adds `@1x` files for textures and sprite sheets in `public/` with `@2x` in their name
 - Games can import `createProgress()` and `sizeOf()` from `@squeezekit/vite-plugin-squeeze/progress`, for a progress bar that knows how many bytes each file has
 

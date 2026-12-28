@@ -23,6 +23,23 @@ export interface SmallScreens {
   missing: ReadonlyMap<string, string>
 }
 
+/** What happened with a folder that became an atlas. */
+export interface AtlasEntry {
+  /** How many images are in it. */
+  images: number
+  /** How many of them look like another one. */
+  repeated: number
+  before: number
+  after: number
+  /** The bytes of its versions for small screens. */
+  small: number
+  pages: { width: number; height: number; used: number }[]
+  /** Why images are not in it. */
+  missing: ReadonlyMap<string, string>
+  /** Images that take so much space that the game should load them alone. */
+  large: { name: string; width: number; height: number }[]
+}
+
 /** The sizes for a progress bar. */
 export interface Sizes {
   files: number
@@ -52,6 +69,7 @@ const listed = (list: Loaded[], all: boolean): string[] =>
 /** Collects what happened during a build and prints it once at the end. */
 export class Report extends Messages {
   readonly #textures = new Map<string, TextureEntry>()
+  readonly #atlases = new Map<string, AtlasEntry>()
   #small: SmallScreens | undefined
   #sizes: Sizes | undefined
 
@@ -61,6 +79,10 @@ export class Report extends Messages {
 
   texture(file: string, entry: TextureEntry): void {
     this.#textures.set(this.relative(file), entry)
+  }
+
+  atlas(folder: string, entry: AtlasEntry): void {
+    this.#atlases.set(this.relative(folder), entry)
   }
 
   smallScreens(small: SmallScreens): void {
@@ -76,12 +98,57 @@ export class Report extends Messages {
   #smallLines(verbose: boolean): string[] {
     if (!this.#small) return []
     const { files, bytes, missing } = this.#small
+    // Atlases have their own line, also for their small versions.
+    if (files + missing.size === 0 && [...this.#atlases.values()].some(({ small }) => small > 0)) return []
     const lines = [`  Small screens    ${count(files, 'file')} added, ${formatBytes(bytes)}`]
     const reasons = [...missing]
     const shown = verbose ? reasons : reasons.slice(0, 3)
     for (const [name, reason] of shown) lines.push(`    ${name} has no small version: ${reason}`)
     const others = reasons.length - shown.length
     if (others > 0) lines.push(`    and ${count(others, 'other file')}. "report": "verbose" lists all`)
+    return lines
+  }
+
+  #atlasLines(verbose: boolean): string[] {
+    const entries = [...this.#atlases].toSorted(([a], [b]) => (a < b ? -1 : 1))
+    if (entries.length === 0) return []
+    const sum = (valueOf: (entry: AtlasEntry) => number): number =>
+      entries.reduce((total, [, entry]) => total + valueOf(entry), 0)
+    const [before, after, small] = [
+      sum((entry) => entry.before),
+      sum((entry) => entry.after),
+      sum((entry) => entry.small),
+    ]
+    const change = before > 0 ? ` (${Math.round((after / before - 1) * 100)}%)` : ''
+    const lines = [
+      `  Atlases          ${count(
+        sum(({ images }) => images),
+        'image',
+      )} in ${count(
+        sum(({ pages }) => pages.length),
+        'file',
+      )}, ${formatBytes(before)} -> ${formatBytes(after)}${change}${small > 0 ? `, and ${formatBytes(small)} for small screens` : ''}`,
+    ]
+    for (const [folder, { images, repeated, pages, missing, large }] of entries) {
+      if (verbose) {
+        const sizes = pages.map(
+          ({ width, height, used }) => `${width}x${height}, ${Math.floor(used * 100)}% full`,
+        )
+        const twice = repeated > 0 ? `, ${repeated} look like others` : ''
+        lines.push(`    ${folder}  ${count(images, 'image')}${twice}: ${sizes.join('; ')}`)
+      }
+      for (const { name, width, height } of large) {
+        lines.push(
+          `    ${folder}/${name} has ${width}x${height} pixels. Load it alone if it is not always on the screen`,
+        )
+      }
+      // A game that asks for a sprite that is not there stops, so the reasons are not only for `'verbose'`.
+      const reasons = [...missing]
+      const shown = verbose ? reasons : reasons.slice(0, 3)
+      for (const [name, reason] of shown) lines.push(`    ${folder}/${name} is not in the atlas: ${reason}`)
+      const others = reasons.length - shown.length
+      if (others > 0) lines.push(`    and ${count(others, 'other file')}. "report": "verbose" lists all`)
+    }
     return lines
   }
 
@@ -115,6 +182,7 @@ export class Report extends Messages {
       const lines = [
         [...engines, count(files, 'file'), formatBytes(total)].join(', '),
         ...this.#textureLines(verbose),
+        ...this.#atlasLines(verbose),
         ...this.#smallLines(verbose),
       ]
       if (this.#sizes && this.#sizes.pages.length > 0) {
@@ -174,6 +242,7 @@ export class Report extends Messages {
     }
     for (const pattern of unmatched) this.warn(`"initial" contains "${pattern}", but no file matches it.`)
     this.#textures.clear()
+    this.#atlases.clear()
     this.#small = undefined
     this.#sizes = undefined
     this.clear()

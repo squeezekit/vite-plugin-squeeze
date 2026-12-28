@@ -12,10 +12,12 @@ Important details:
 - Only `squeezeGame()` changes textures that scripts load, and puts the decoders of an engine into the build.
 - Textures that contain numbers, such as normal maps and masks, stay exactly the same. `textures.data` adds more of them.
 - `textures: { smallScreens: true }` in `squeezeGame()` adds `hero@1x.png` for `hero@2x.png` in `public/`, and the same for sprite sheets. The game has to ask for them, for example with `Assets.load('hero@{1,2}x.png')` in PixiJS. `vite dev` does not have these files.
+- With `squeezeGame()`, `import tiles from './sprites/tiles?atlas'` puts all images of a folder into one texture, or a few. It returns `{ pages, textures }`. For PixiJS, use `new Spritesheet(await Assets.load(page.image), page)` for each of `tiles.pages`. For Phaser, use `load.multiatlas('tiles', tiles)`. The name of a sprite is its path in the folder with the extension, such as `walk/01.png`. The types are in `@squeezekit/vite-plugin-squeeze/client`.
 - `import { createProgress, sizeOf } from '@squeezekit/vite-plugin-squeeze/progress'` is code for the game itself, and not for the Vite config. It knows how many bytes each file has after a build with `squeezeGame()`. `createProgress(files, onChange)` returns `loaded(file, bytes)` and `done(file)` for the events of a loader. In PixiJS, pass `progressSize: sizeOf(src)` to `Assets.load()`. In `vite dev`, `sizeOf()` returns `undefined`, and the bar counts files.
 - `squeezeWeb({ budget: '1 MB' })` warns when a page downloads more, and `{ scripts: '200 kB', onExceed: 'fail' }` has limits for each kind of file. Images that scripts show are not counted.
 - In `squeezeGame()`, `budget: 'crazygames'` or `'poki'` checks the rules of these portals, and `initial` says what the game loads before it starts.
-- `vite dev` uses the original files.
+- `import effects from './effects?sprite'` puts all sounds of a folder into one file, with the places for Howler, Phaser and Web Audio. It works with `squeezeGame()` and `squeezeWeb()`, also with `audio: false`.
+- `vite dev` uses the original files, and only creates atlases and sound sprites.
 - Settings go into the options, or into `SQUEEZEKIT_WEB_*` and `SQUEEZEKIT_GAME_*` environment variables. There are no command line flags.
 - The license is BUSL-1.1, not an open source license. It is free for people and companies with up to US $500,000 a year and up to 50 people. Larger companies need the [bundle license](https://github.com/squeezekit/vite-plugin-squeeze-images/blob/main/docs/license.md), from US $99 a month. It covers all SqueezeKit packages.
 
@@ -23,6 +25,7 @@ Important details:
 
 - [Options of squeezeWeb()](docs/web.md): every option with type, default and example, and the environment variables
 - [Options of squeezeGame()](docs/game.md): the same for games
+- [Texture atlases](docs/atlas.md): many small images in one texture, with examples for PixiJS, Phaser and three.js, and when it helps
 - [A progress bar with real numbers](docs/progress-bar.md): examples for three.js, PixiJS, Babylon.js, PlayCanvas and other loaders
 - [How squeezeGame() works](docs/how-it-works.md): the build steps, and what to know about browsers and limits
 

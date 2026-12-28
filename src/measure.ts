@@ -1,10 +1,10 @@
 import { readFile, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { originOf, publicFiles, textOf } from '@squeezekit/core'
+import type { Size } from '@squeezekit/core/textures'
 import { measureModel, measureTexture } from '@squeezekit/vite-plugin-squeeze-3d/tools'
 import { SOUND_FILE, measureSound } from '@squeezekit/vite-plugin-squeeze-audio/tools'
 import { createFilter, type ResolvedConfig, type Rolldown } from 'vite'
-import type { TextureFacts } from './textures.ts'
 
 /** Something that needs memory: on the graphics card, or for sounds, in the browser. */
 export interface Loaded {
@@ -25,6 +25,14 @@ export interface Measurements {
   sounds: Loaded[]
   /** Globs in `initial` that match no file. */
   unmatched: string[]
+}
+
+/** What is known about a texture. */
+export interface Known extends Size {
+  /** What the report calls it, when it is not one of the files of the user. */
+  label?: string
+  /** The files of the user that are in it, from the Vite root. */
+  parts?: readonly string[]
 }
 
 interface OutputFile {
@@ -49,7 +57,7 @@ export interface MeasureRequest {
   /** Whether the engine keeps smaller versions of each texture. */
   mipmaps: boolean
   /** What is known about a texture, by the path of its original or its new file. */
-  facts(file: string): TextureFacts | undefined
+  facts(file: string): Known | undefined
 }
 
 /** Files that players never load. */
@@ -142,7 +150,10 @@ export async function measureBuild(request: MeasureRequest): Promise<Measurement
   const unmatched: string[] = []
   for (const pattern of initial) {
     const matches = matcher(pattern)
-    const found = all.filter(({ name, source }) => matches(source) || matches(name))
+    const found = all.filter(({ name, source, emitted }) => {
+      if (matches(source) || matches(name)) return true
+      return (emitted && facts(emitted)?.parts?.some(matches)) || false
+    })
     if (found.length === 0) unmatched.push(pattern)
     start.push(...found.map(({ name }) => small.get(name) ?? name))
   }
@@ -154,27 +165,33 @@ export async function measureBuild(request: MeasureRequest): Promise<Measurement
 
   const textures: Loaded[] = []
   const models: Loaded[] = []
+  /** Videos are WebM files as well. A sound sprite comes from a folder. */
+  const isFromSounds = async (source: string): Promise<boolean> => {
+    if (SOUND_FILE.test(source)) return true
+    const entry = await stat(path.resolve(request.config.root, source)).catch(() => undefined)
+    return entry?.isDirectory() ?? false
+  }
   /** An element can have a sound in two formats, and browsers only load one of them. */
   const sounds = new Map<string, Loaded>()
   await Promise.all(
     all.map(async ({ name, source, emitted }) => {
       const known = emitted && facts(emitted)
       if (known) {
-        const { width, height } = known
+        const { width, height, label = source } = known
         const memory = Math.round(width * height * 4 * (mipmaps ? 4 / 3 : 1))
-        textures.push({ name: source, memory, details: `${width}x${height}` })
+        textures.push({ name: label, memory, details: `${width}x${height}` })
       } else if (name.endsWith('.ktx2')) {
         const size = await measureTexture(await readFile(path.join(dir, name)))
         if (size) {
           textures.push({ name: source, memory: size.memory, details: `${size.width}x${size.height}` })
         }
-      } else if (/\.(?:glb|gltf)$/.test(name)) {
+      } else if (/\.(?:glb|gltf|vrma?)$/.test(name)) {
         // A file that nobody can read is already in the messages of `squeeze3D()`.
         const model = await measureModel(path.join(dir, name)).catch(() => undefined)
         if (!model) return
         const { memory, triangles, drawCalls } = model
         models.push({ name: source, memory, details: `${triangles} triangles, ${drawCalls} draw calls` })
-      } else if (SOUND_FILE.test(name) || (name.endsWith('.webm') && SOUND_FILE.test(source))) {
+      } else if (SOUND_FILE.test(name) || (name.endsWith('.webm') && (await isFromSounds(source)))) {
         const sound = await measureSound(path.join(dir, name))
         if (!sound) return
         const { memory, seconds, channels } = sound

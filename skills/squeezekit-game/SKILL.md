@@ -1,6 +1,6 @@
 ---
 name: squeezekit-game
-description: Set up, configure and debug squeezeGame from @squeezekit/vite-plugin-squeeze, a Vite plugin that makes web games smaller at build time (textures, glTF models, sounds, videos, images, fonts, offline decoders, size budgets). Use it when a game or 3D app built with Vite or Vite+ uses three.js, Babylon.js, PlayCanvas, PixiJS or PixiJS 3D and is large, slow to start, needs too much graphics memory, loads files from a CDN, needs a loading bar with real progress, or has to fit CrazyGames, Poki or a Capacitor app, and when the code mentions squeezeGame.
+description: Set up, configure and debug squeezeGame from @squeezekit/vite-plugin-squeeze, a Vite plugin that makes web games smaller at build time (textures, glTF models, sounds, videos, images, fonts, offline decoders, size budgets). Use it when a game or 3D app built with Vite or Vite+ uses three.js, Babylon.js, PlayCanvas, PixiJS or PixiJS 3D and is large, slow to start, needs too much graphics memory, loads files from a CDN, needs a loading bar with real progress or a texture atlas (sprite sheet) of many small images, or has to fit CrazyGames, Poki or a Capacitor app, and when the code mentions squeezeGame.
 ---
 
 # SqueezeKit for games
@@ -27,7 +27,8 @@ description: Set up, configure and debug squeezeGame from @squeezekit/vite-plugi
 6. Look for textures that contain numbers, such as levels that code reads from an image, and add them to `textures.data`.
 7. Set `initial` to the files that the game loads before it starts, so the report can say how large the start is.
 8. If the game has a loading bar, let it use real numbers. Copy the code for its engine from [references/progress-bar.md](references/progress-bar.md).
-9. Run the build, read the report and play the game. Compare it with `vite dev`, which uses the original files.
+9. If the game loads many small images one by one, offer an atlas. Copy the code for its engine from [references/atlas.md](references/atlas.md), and read there which images do not belong into one. It changes the code of the game, so ask the user first.
+10. Run the build, read the report and play the game. Compare it with `vite dev`, which uses the original files.
 
 Start without options. The defaults suit most projects.
 
@@ -54,7 +55,12 @@ Read [references/game.md](references/game.md) for every option, its type and def
 - Loading `ui@{1,2}x.json` when the report says that it has no small version. Players with small screens would get an error. Load `ui@2x.json` instead.
 - Wondering about a warning that the start is not clear. Set `initial`.
 - Copying decoders into `public/` by hand. The plugin puts those that the game needs into the build.
-- Looking for smaller files in `vite dev`. They are only created in a build.
+- Looking for smaller files in `vite dev`. They are only created in a build. `vite dev` only creates atlases and sound sprites.
+- Passing `tiles` of `import tiles from './sprites/tiles?atlas'` to `Assets.load()`. Use `new Spritesheet()` for each of `tiles.pages`.
+- Using only `tiles.pages[0]`. A large folder has more pages.
+- Ignoring `meta.scale` in Phaser or three.js when the folder has `@2x` in its name. Only PixiJS reads it.
+- Leaving mipmaps on for an atlas in three.js. Small sprites would show a part of their neighbors.
+- Putting backgrounds, or images that repeat, into the folder of an atlas.
 - Expecting less graphics memory from WebP or AVIF. Only KTX2 needs less, with `models: { mode: 'full' }`.
 - Importing `@squeezekit/vite-plugin-squeeze/progress` in the Vite config. It is code for the game.
 - Expecting sizes in `vite dev`. The bar counts files there. Use `vite build` and `vite preview` to see real numbers.

@@ -11,13 +11,14 @@ import {
   type AssetReplacer,
 } from '@squeezekit/core'
 import type { Plugin, PluginOption, ResolvedConfig, Rolldown } from 'vite'
+import { atlasPlugin, createAtlases, type Atlases } from './atlas.ts'
 import { checkBudget } from './budget.ts'
 import { ENGINES, describeEngine, detectEngines, importedEngines, type Engine } from './engines.ts'
 import { measureBuild, outputFiles } from './measure.ts'
 import { MAY_LOAD, createOffline, type Offline } from './offline.ts'
 import { decodersFor, neededDecoders, type Decoder } from './needs.ts'
 import { optionError, resolveGame, type GameOptions } from './options.ts'
-import { NAME, TOPICS, createParts } from './parts.ts'
+import { NAME, TOPICS, createParts, onlySprites } from './parts.ts'
 import { publicTextures } from './public.ts'
 import { Report, type Summary } from './report.ts'
 import { addToPages, changedFiles, createList, loadableFiles, needsSizes, type SizedFile } from './sizes.ts'
@@ -37,10 +38,30 @@ async function decodersInUse(bundle: Rolldown.OutputBundle, root: string): Promi
   return new Set((await Promise.all(originals.map((file) => decodersFor(originOf(file) ?? file)))).flat())
 }
 
+/** The pages of atlases for small screens, with the names of the large ones in the output. */
+function smallPages(
+  bundle: Rolldown.OutputBundle,
+  root: string,
+  small: ReadonlyMap<string, string>,
+): [name: string, large: string][] {
+  if (small.size === 0) return []
+  const names = new Map(
+    Object.values(bundle).flatMap((file) =>
+      file.type === 'asset'
+        ? file.originalFileNames.map((name) => [path.resolve(root, name), file.fileName] as const)
+        : [],
+    ),
+  )
+  return [...small].flatMap(([file, large]): [string, string][] => {
+    const [name, of] = [names.get(file), names.get(large)]
+    return name && of && name !== of ? [[name, of]] : []
+  })
+}
+
 /**
  * Makes a web game smaller at build time: textures that scripts load, glTF models, sounds,
  * videos, images and fonts. It also puts the decoders of your engine into the build, and tells you what the
- * game costs. Nothing changes in dev.
+ * game costs. In dev, it only creates the atlases and sound sprites that your code imports.
  *
  * @example
  * import { defineConfig } from 'vite'
@@ -52,8 +73,8 @@ async function decodersInUse(bundle: Rolldown.OutputBundle, root: string): Promi
  */
 export function squeezeGame(options: GameOptions = {}): PluginOption[] {
   const resolved = resolveGame(options)
-  if (resolved.disabled) return []
 
+  let atlases: Atlases
   let config: ResolvedConfig
   let report: Report
   let engines: Engine[]
@@ -64,6 +85,34 @@ export function squeezeGame(options: GameOptions = {}): PluginOption[] {
   const small = new Map<string, string>()
 
   const isServer = (hook: Rolldown.PluginContext): boolean => hook.environment.config.consumer === 'server'
+
+  /** The cache of textures, and the folder that contains the caches of all parts. */
+  const openCache = (): { cache: Cache; dir: string | undefined } => {
+    const dir = resolved.cacheDir ? path.resolve(config.root, resolved.cacheDir) : undefined
+    const own = dir ? path.join(dir, TOPICS.textures) : defaultCacheDir(config, TOPICS.textures)
+    return { cache: new Cache({ dir: own, concurrency: resolved.concurrency }), dir }
+  }
+
+  const atlas = atlasPlugin(
+    `${NAME}:game-atlas`,
+    () => atlases,
+    (final) => {
+      // In a build, textures and atlases start together.
+      if (final.command === 'build' && !resolved.disabled) return
+      config = final
+      atlases = createAtlases({
+        config,
+        cache: openCache().cache,
+        options: resolved.textures,
+        textures: undefined,
+        dev: final.command === 'serve',
+        report: new Report(config.root, config.logger, false),
+        onError: resolved.onError,
+      })
+    },
+  )
+  // The code of the game does not work without its atlases.
+  if (resolved.disabled) return [atlas, onlySprites(resolved)]
 
   const start = (): void => {
     const { root } = config
@@ -78,21 +127,31 @@ export function squeezeGame(options: GameOptions = {}): PluginOption[] {
           [path.resolve(root, config.build.outDir)],
         )),
     })
-    if (!resolved.textures) return
-    const dir = resolved.cacheDir ? path.resolve(root, resolved.cacheDir) : undefined
-    const own = dir ? path.join(dir, TOPICS.textures) : defaultCacheDir(config, TOPICS.textures)
+    const { cache, dir } = openCache()
     const images = resolved.images ? resolved.images.cacheDir : undefined
     const chosen = process.env['SQUEEZEKIT_IMAGE_CACHE_DIR'] || images
-    textures = createTextures({
+    const { onError } = resolved
+    if (resolved.textures) {
+      textures = createTextures({
+        config,
+        cache,
+        options: resolved.textures,
+        report,
+        onError,
+        foreign: [
+          ...(chosen ? [path.resolve(root, chosen)] : []),
+          dir ? path.join(dir, TOPICS.images) : defaultCacheDir(config, TOPICS.images),
+        ],
+      })
+    }
+    atlases = createAtlases({
       config,
-      cache: new Cache({ dir: own, concurrency: resolved.concurrency }),
+      cache,
       options: resolved.textures,
+      textures,
+      dev: false,
       report,
-      onError: resolved.onError,
-      foreign: [
-        ...(chosen ? [path.resolve(root, chosen)] : []),
-        dir ? path.join(dir, TOPICS.images) : defaultCacheDir(config, TOPICS.images),
-      ],
+      onError,
     })
   }
 
@@ -160,7 +219,10 @@ export function squeezeGame(options: GameOptions = {}): PluginOption[] {
     apply: 'build',
     enforce: 'post',
     async generateBundle(_, bundle) {
-      if (!textures || isServer(this) || !this.environment.config.build.copyPublicDir) return
+      if (!textures || isServer(this)) return
+      small.clear()
+      for (const [name, large] of smallPages(bundle, config.root, atlases.small)) small.set(name, large)
+      if (!this.environment.config.build.copyPublicDir) return
       const files = await publicTextures(config, bundle, TEXTURE)
       await Promise.all(
         files.map(async ({ file, name }) => {
@@ -172,7 +234,6 @@ export function squeezeGame(options: GameOptions = {}): PluginOption[] {
       if (!resolved.textures || !resolved.textures.smallScreens) return
       const request = { config, bundle, pattern: TEXTURE, images: files, textures }
       const { files: added, missing } = await createSmallFiles(request)
-      small.clear()
       for (const { name, large, source } of added) {
         this.emitFile({ type: 'asset', fileName: name, source })
         small.set(name, large)
@@ -204,7 +265,7 @@ export function squeezeGame(options: GameOptions = {}): PluginOption[] {
             initial: resolved.initial,
             small,
             mipmaps: used.length === 0 || used.some(({ mipmaps }) => mipmaps),
-            facts: (file) => textures?.facts(file),
+            facts: (file) => textures?.facts(file) ?? atlases.facts(file),
           }),
           servers: offline.remaining(bundle),
           leftOut,
@@ -272,5 +333,5 @@ export function squeezeGame(options: GameOptions = {}): PluginOption[] {
     // PixiJS alone cannot load models.
     ...(engine && { models: { engine: engine.filter((name) => name !== 'pixi') } }),
   })
-  return [main, local, ...parts, output, sizes]
+  return [atlas, main, local, ...parts, output, sizes]
 }

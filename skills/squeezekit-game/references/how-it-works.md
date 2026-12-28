@@ -2,12 +2,13 @@
 
 1. **Find the engine.** The plugin looks into your `package.json`. The report shows the engines that your code really imports.
 2. **Shrink textures.** It sees PNG and JPEG files in imports, with `?url`, in `import.meta.glob`, in `new URL('./hero.png', import.meta.url)` and in `public/`. A new file is only used when it is smaller.
-3. **Shrink the rest.** `squeeze3D()`, `squeezeImages()` and `squeezeFonts()` do their work with settings for games.
-4. **Replace CDNs.** URLs of decoders in your engine, and in your own code, become URLs of files in the build.
-5. **Write sizes.** If your game asks for them, the HTML file gets a list with the size of each file, for a [progress bar](progress-bar.md).
-6. **Measure.** After everything is written, the plugin adds up sizes, looks at textures and models, and compares the result with your budget.
+3. **Create atlases.** An import such as `./sprites/tiles?atlas` becomes one texture with all images of the folder. [More about atlases](atlas.md)
+4. **Shrink the rest.** `squeeze3D()`, `squeezeImages()` and `squeezeFonts()` do their work with settings for games.
+5. **Replace CDNs.** URLs of decoders in your engine, and in your own code, become URLs of files in the build.
+6. **Write sizes.** If your game asks for them, the HTML file gets a list with the size of each file, for a [progress bar](progress-bar.md).
+7. **Measure.** After everything is written, the plugin adds up sizes, looks at textures and models, and compares the result with your budget.
 
-Nothing changes in `vite dev`.
+`vite dev` only creates atlases and sound sprites, because your code needs them. Atlases have the original pixels there. Everything else stays as it is.
 
 ## Colors and numbers
 
@@ -90,7 +91,7 @@ When the size of the start is not clear, the budget does not guess. It tells you
 
 **Frameworks.** SvelteKit and others write their HTML after the build. The plugin knows the first files of SvelteKit. For others, it only says how large the start is at most.
 
-**Workers.** Vite builds them separately. Textures and URLs in the code of a worker stay as they are.
+**Workers.** Vite builds them separately. Textures and URLs in the code of a worker stay as they are, and [atlases](atlas.md#what-to-know) do not work there.
 
 **Loose KTX2 files.** They stay as they are. So do fonts that scripts load, for example with `Assets.load('font.ttf')`.
 

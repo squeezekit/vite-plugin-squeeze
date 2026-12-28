@@ -17,10 +17,13 @@
     "image-optimization",
     "ktx2",
     "performance",
+    "phaser",
     "pixijs",
     "playcanvas",
     "poki",
+    "spritesheet",
     "squeezekit",
+    "texture-atlas",
     "texture-compression",
     "textures",
     "three",
@@ -42,6 +45,7 @@
   },
   "funding": "https://github.com/squeezekit/vite-plugin-squeeze-images/blob/main/docs/license.md",
   "files": [
+    "client.d.ts",
     "dist",
     "docs",
     "draco",
@@ -56,6 +60,9 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./client": {
+      "types": "./client.d.ts"
     },
     "./progress": {
       "types": "./dist/progress.d.ts",

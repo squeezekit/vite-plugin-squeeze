@@ -48,6 +48,8 @@ The first build with videos takes long. Keep `node_modules/.cache/squeezekit` be
 
 Sounds become Opus and AAC. This needs [ffmpeg](https://ffmpeg.org) too. These are the [options of `squeezeAudio()`](https://github.com/squeezekit/vite-plugin-squeeze-audio/blob/main/docs/options.md).
 
+`import effects from './effects?sprite'` puts all sounds of a folder into one file, also with `false`. [More about sound sprites](https://github.com/squeezekit/vite-plugin-squeeze-audio/blob/main/docs/sprites.md)
+
 ### `models`
 
 **Type:** `boolean | ModelOptions`\
@@ -144,8 +146,8 @@ What to print after a build. `'verbose'` lists every file, and why some stayed a
 
 They win over the options.
 
-| Variable                     | Value                                             |
-| ---------------------------- | ------------------------------------------------- |
-| `SQUEEZEKIT_WEB_DISABLE`     | `1` turns `squeezeWeb()` and all of its parts off |
-| `SQUEEZEKIT_WEB_CACHE_DIR`   | [`cacheDir`](#cachedir)                           |
-| `SQUEEZEKIT_WEB_CONCURRENCY` | [`concurrency`](#concurrency)                     |
+| Variable                     | Value                                                                            |
+| ---------------------------- | -------------------------------------------------------------------------------- |
+| `SQUEEZEKIT_WEB_DISABLE`     | `1` turns `squeezeWeb()` and all of its parts off. Only sound sprites still work |
+| `SQUEEZEKIT_WEB_CACHE_DIR`   | [`cacheDir`](#cachedir)                                                          |
+| `SQUEEZEKIT_WEB_CONCURRENCY` | [`concurrency`](#concurrency)                                                    |

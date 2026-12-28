@@ -32,7 +32,7 @@ export default defineConfig({
 })
 ```
 
-For a game, use `squeezeGame()` instead. It needs Vite 8 or later (or Vite+) and Node.js 26 or later. You write your code as always, and `vite dev` uses the original files.
+For a game, use `squeezeGame()` instead. It needs Vite 8 or later (or Vite+) and Node.js 26 or later. You write your code as always, and `vite dev` uses the original images.
 
 ## What they do
 
@@ -44,12 +44,13 @@ For a game, use `squeezeGame()` instead. It needs Vite 8 or later (or Vite+) and
 | glTF models                                              | Open without a decoder     | The smallest download                                                |
 | Textures that scripts load, such as with `TextureLoader` | Stay as they are           | WebP, and normal maps stay exact                                     |
 | Smaller textures for small screens, such as `@1x` files  | No                         | [If you turn it on](docs/game.md#smaller-textures-for-small-screens) |
+| Many small images in one texture                         | No                         | [If you import a folder](#many-small-images-in-one-texture)          |
 | Decoders of the engine in the build, so it works offline | Only for changed models    | Draco, KTX2 and Basis                                                |
 | Sizes of all files for a progress bar                    | No                         | [If your game asks for them](#a-progress-bar-with-real-numbers)      |
 | Report about graphics memory                             | Models                     | Models and textures                                                  |
 | Size budget                                              | For each page              | For the game, or for CrazyGames and Poki                             |
 
-`squeezeGame()` knows three.js, Babylon.js, PlayCanvas, PixiJS and PixiJS 3D, and finds yours in `package.json`. A site that contains a game only needs `squeezeGame()`, because it makes pages smaller too.
+`squeezeGame()` knows three.js, Babylon.js, PlayCanvas, PixiJS and PixiJS 3D, and finds yours in `package.json`. Textures and atlases also work in Phaser. A site that contains a game only needs `squeezeGame()`, because it makes pages smaller too.
 
 Videos and sounds need [ffmpeg](https://ffmpeg.org), which you install yourself, for example with `brew install ffmpeg`. Without it, they stay as they are.
 
@@ -79,6 +80,21 @@ squeezeGame({
 ```
 
 `initial` says what your game loads before it starts. A build cannot know that alone.
+
+## Many small images in one texture
+
+Hundreds of small files load slowly. With `squeezeGame()`, your game can import a folder as a texture atlas:
+
+```ts
+import { Assets, Spritesheet } from 'pixi.js'
+import tiles from './sprites/tiles?atlas'
+
+for (const page of tiles.pages) {
+  await new Spritesheet(await Assets.load(page.image), page).parse()
+}
+```
+
+In our test on a slow network, a page with 300 sprites was ready after 1.3 seconds. With single files, it took 5.4 seconds, or 3.2 when Vite puts the smallest ones into the script. The atlas also needed 41% less graphics memory. You keep your single files, and the atlas follows when they change, also in `vite dev`. [Examples for PixiJS, Phaser and three.js, and when an atlas does not help](docs/atlas.md)
 
 ## A progress bar with real numbers
 
@@ -114,6 +130,8 @@ This is the small game in `playground/`. With three.js, its textures and models 
 
 - [Options of `squeezeWeb()`](docs/web.md)
 - [Options of `squeezeGame()`](docs/game.md)
+- [Texture atlases for games](docs/atlas.md)
+- [Sound sprites](https://github.com/squeezekit/vite-plugin-squeeze-audio/blob/main/docs/sprites.md)
 - [A progress bar for games, with real numbers](docs/progress-bar.md)
 - [How `squeezeGame()` works, and its limits](docs/how-it-works.md)
 - [Changelog](CHANGELOG.md)
@@ -140,7 +158,6 @@ Ideas for the next versions. They have no dates yet, and the order can change. I
 
 For games:
 
-- **Texture atlases.** Put many small images into one texture.
 - **Sharp text at any size.** Create MSDF fonts from normal ones.
 - **Workers.** Change textures and URLs in their code too.
 - **Files that stay as they are today:** loose KTX2 files, and fonts that scripts load.

@@ -60,6 +60,8 @@ await Assets.load([...files, ui], (share) => {
 })
 ```
 
+For a [texture atlas](atlas.md), use the URL of each page: `sizeOf(page.image)`.
+
 The bar moves each time a file is done, because PixiJS does not report parts of a file.
 
 With [`smallScreens`](game.md#smaller-textures-for-small-screens), use the name of the file that PixiJS chooses: `sizeOf(small ? 'hero@1x.png' : 'hero@2x.png')`.

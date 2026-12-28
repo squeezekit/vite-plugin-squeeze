@@ -2,7 +2,7 @@
 
 For websites without a game, use [`squeezeWeb()`](https://github.com/squeezekit/vite-plugin-squeeze/blob/main/docs/web.md). All options are optional. Your editor completes them and shows these descriptions. A misspelled option stops the build with a suggestion.
 
-A [progress bar with real numbers](progress-bar.md) needs no option.
+A [progress bar with real numbers](progress-bar.md) and [texture atlases](atlas.md) need no option.
 
 ## Parts
 
@@ -11,7 +11,7 @@ A [progress bar with real numbers](progress-bar.md) needs no option.
 **Type:** `boolean | TextureOptions`\
 **Default:** `{ format: 'webp', maxSize: false, smallScreens: false }`
 
-PNG and JPEG files that scripts load, for example with `Assets.load()`, `TextureLoader` or `new Image()`. `false` leaves them as they are.
+PNG and JPEG files that scripts load, for example with `Assets.load()`, `TextureLoader` or `new Image()`. `false` leaves them as they are. The options also count for [texture atlases](atlas.md).
 
 | Option         | Default  | Meaning                                                                                                                                                  |
 | -------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -58,6 +58,8 @@ const sheet = await Assets.load('ui@{1,2}x.json')
 
 The report lists files that have no small version, and why. Load those with their full name, such as `ui@2x.json`. [What gets a small version](how-it-works.md#small-screens)
 
+You do not need this code for an [atlas](atlas.md#what-the-plugin-does) of a folder with `@2x` in its name. The import already has the right page.
+
 ### `models`
 
 **Type:** `boolean | ModelOptions`\
@@ -73,6 +75,8 @@ Options for `squeeze3D()`. `false` leaves glTF models and environment maps (`.hd
 Options for `squeezeAudio()`. `false` leaves sounds as they are. It needs [ffmpeg](https://ffmpeg.org), which you install yourself. Without it, the build still works, and sounds stay as they are.
 
 With `mono: 'effects'`, sounds of up to 5 seconds get one channel. That needs half of the memory. Engines still place them left or right, because they do that with mono sounds too.
+
+`import effects from './effects?sprite'` puts all sounds of a folder into one file, also with `false`. [More about sound sprites](https://github.com/squeezekit/vite-plugin-squeeze-audio/blob/main/docs/sprites.md)
 
 Sounds in `public/` only lose their tags. Import them in your code, or set `public: 'encode'` if your browsers can [play that](how-it-works.md#sounds).
 
@@ -189,8 +193,8 @@ What to print after a build. `'verbose'` lists every texture, and why some files
 
 They win over the options.
 
-| Variable                      | Value                                              |
-| ----------------------------- | -------------------------------------------------- |
-| `SQUEEZEKIT_GAME_DISABLE`     | `1` turns `squeezeGame()` and all of its parts off |
-| `SQUEEZEKIT_GAME_CACHE_DIR`   | [`cacheDir`](#cachedir)                            |
-| `SQUEEZEKIT_GAME_CONCURRENCY` | [`concurrency`](#concurrency)                      |
+| Variable                      | Value                                                                                                                                |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `SQUEEZEKIT_GAME_DISABLE`     | `1` turns `squeezeGame()` and all of its parts off. Only [atlases](atlas.md) and sound sprites still work, and atlases are PNG files |
+| `SQUEEZEKIT_GAME_CACHE_DIR`   | [`cacheDir`](#cachedir)                                                                                                              |
+| `SQUEEZEKIT_GAME_CONCURRENCY` | [`concurrency`](#concurrency)                                                                                                        |

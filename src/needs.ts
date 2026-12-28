@@ -11,7 +11,7 @@ const EXTENSIONS: Record<string, Decoder> = {
   KHR_meshopt_compression: 'Meshopt',
 }
 const FILES: Record<string, Decoder> = { '.drc': 'Draco', '.ktx2': 'KTX2', '.basis': 'Basis' }
-const INTERESTING = /\.(?:drc|ktx2|basis|glb|gltf)$/i
+const INTERESTING = /\.(?:drc|ktx2|basis|glb|gltf|vrma?)$/i
 
 /** The largest description of a model that is read. */
 const MAX_JSON = 64 * 1024 * 1024
@@ -20,7 +20,7 @@ const MAX_JSON = 64 * 1024 * 1024
 async function describeModel(file: string): Promise<string> {
   const handle = await open(file)
   try {
-    if (!/\.glb$/i.test(file)) return await handle.readFile('utf8')
+    if (/\.gltf$/i.test(file)) return await handle.readFile('utf8')
     const header = Buffer.alloc(20)
     await handle.read(header, 0, 20, 0)
     const length = Math.min(header.readUInt32LE(12), MAX_JSON)

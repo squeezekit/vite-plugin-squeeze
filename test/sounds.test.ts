@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vite-plus/test'
+import { squeezeGame, squeezeWeb, type GameOptions } from '../src/index.ts'
 import { fixture, page } from './helpers.ts'
 import { wav } from './media.ts'
 
@@ -37,5 +38,43 @@ describe('sounds', () => {
     expect((await read(/jump/)).equals(files['jump.wav'])).toBe(true)
     expect(messages.join('\n')).not.toContain('squeeze-audio')
     expect(messages.join('\n')).toContain('Sound memory')
+  })
+})
+
+describe('sound sprites', () => {
+  const sprite = {
+    'main.js': `import effects from './effects?sprite'\nconsole.log(effects.spritemap)`,
+    'effects/a.wav': wav(1),
+    'effects/ui/b.wav': wav(2),
+  }
+
+  it('count in the report, also as WebM files', async () => {
+    for (const format of ['aac', 'opus'] as const) {
+      const { build, messages } = await fixture(sprite, { audio: { formats: [format] } })
+      const { files: names } = await build()
+      expect(names.filter((name) => /effects-[\w-]+\.(?:webm|m4a)$/.test(name))).toHaveLength(1)
+      expect(messages.join('\n')).toMatch(/Sound memory .*: 1 sound\n/)
+    }
+  })
+
+  it('work when sounds or everything else is turned off', async () => {
+    const run = async (options: GameOptions): Promise<string> =>
+      (await (await fixture(sprite, options)).build()).scripts()
+    const places = /\[`ui\/b`,\d+,\d+/
+    expect(await run({})).toMatch(places)
+    expect(await run({ audio: false })).toMatch(places)
+    for (const [name, plugin] of [
+      ['GAME', squeezeGame()],
+      ['WEB', squeezeWeb()],
+    ] as const) {
+      expect(plugin).not.toHaveLength(0)
+      process.env[`SQUEEZEKIT_${name}_DISABLE`] = '1'
+      try {
+        const { build } = await fixture(sprite, [], [name === 'GAME' ? squeezeGame() : squeezeWeb()])
+        expect(await (await build()).scripts()).toMatch(places)
+      } finally {
+        delete process.env[`SQUEEZEKIT_${name}_DISABLE`]
+      }
+    }
   })
 })

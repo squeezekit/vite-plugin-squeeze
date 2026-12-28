@@ -165,6 +165,10 @@ describe('offline', () => {
     expect((await names({ 'models/deep/a.glb': model(['KHR_draco_mesh_compression']) }))[0]).toEqual([
       'draco_decoder',
     ])
+    // An avatar is a `.glb` file with another name.
+    expect((await names({ 'public/hero.vrm': model(['KHR_draco_mesh_compression']) }))[0]).toEqual([
+      'draco_decoder',
+    ])
     const gltf = JSON.stringify({ asset: { version: '2.0' }, extensionsUsed: ['KHR_texture_basisu'] })
     expect((await names({ 'public/a.gltf': gltf }))[0]).toEqual(['libktx'])
     // Old builds and packages do not count.

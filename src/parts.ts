@@ -2,10 +2,11 @@ import path from 'node:path'
 import { OptionChecks, given, isOn, show } from '@squeezekit/core'
 import { squeeze3D, type ModelOptions } from '@squeezekit/vite-plugin-squeeze-3d'
 import { squeezeAudio, type AudioOptions } from '@squeezekit/vite-plugin-squeeze-audio'
+import { squeezeSprites } from '@squeezekit/vite-plugin-squeeze-audio/tools'
 import { squeezeFonts, type FontOptions } from '@squeezekit/vite-plugin-squeeze-fonts'
 import { squeezeImages, type ImageOptions } from '@squeezekit/vite-plugin-squeeze-images'
 import { squeezeVideo, type VideoOptions } from '@squeezekit/vite-plugin-squeeze-video'
-import type { PluginOption } from 'vite'
+import type { Plugin, PluginOption } from 'vite'
 
 export const NAME = '@squeezekit/vite-plugin-squeeze'
 
@@ -136,21 +137,30 @@ export function resolveParts(
   }
 }
 
+const sharedOptions = (
+  { cacheDir, concurrency, onError, report }: ResolvedParts,
+  topic: string,
+): Record<string, unknown> =>
+  given({ onError, report, cacheDir: cacheDir && path.join(cacheDir, topic), concurrency })
+
+/** The code of a project does not work without `?sprite`, so this stays when sounds are turned off. */
+export const onlySprites = (options: ResolvedParts): Plugin =>
+  squeezeSprites(sharedOptions(options, TOPICS.audio))
+
 /** The plugins of the other packages. `extra` has settings that only some of them know. */
 export function createParts(
   options: ResolvedParts,
   extra: { images?: ImageOptions; models?: ModelOptions } = {},
 ): PluginOption[] {
-  const { images, fonts, models, audio, video, cacheDir, concurrency, onError, report } = options
-  const common = (topic: string): object =>
-    given({ onError, report, cacheDir: cacheDir && path.join(cacheDir, topic) })
-  const shared = (topic: string): object => ({ ...common(topic), ...given({ concurrency }) })
+  const { images, fonts, models, audio, video } = options
+  const shared = (topic: string): object => sharedOptions(options, topic)
   return [
     images && squeezeImages({ ...shared(TOPICS.images), ...extra.images, ...images }),
     fonts && squeezeFonts({ ...shared(TOPICS.fonts), ...fonts }),
     models && squeeze3D({ ...shared(TOPICS.models), ...extra.models, ...models }),
-    audio && squeezeAudio({ ...shared(TOPICS.audio), ...audio }),
+    audio ? squeezeAudio({ ...shared(TOPICS.audio), ...audio }) : onlySprites(options),
     // One video already uses most of the processor, so the shared `concurrency` does not count.
-    video && squeezeVideo({ ...common(TOPICS.video), ...video }),
+    video &&
+      squeezeVideo({ ...sharedOptions({ ...options, concurrency: undefined }, TOPICS.video), ...video }),
   ]
 }

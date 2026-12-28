@@ -25,10 +25,14 @@ Run `npm run check` and `npm test` before you say that something is done. After 
 | `src/web.ts`         | `squeezeWeb()` and its options                                                             |
 | `src/weight.ts`      | What a visitor downloads when a page of a website opens                                    |
 | `src/pages.ts`       | The report about pages, and their budget                                                   |
-| `src/game.ts`        | `squeezeGame()`. Returns four Vite plugins, and those of the other packages                |
+| `src/game.ts`        | `squeezeGame()`. Returns five Vite plugins, and those of the other packages                |
 | `src/options.ts`     | Options of `squeezeGame()` with their editor documentation, defaults, checks, portals      |
 | `src/engines.ts`     | What is known about each engine, and how a project shows which one it uses                 |
 | `src/textures.ts`    | Makes the textures smaller that scripts load                                               |
+| `src/atlas.ts`       | `import tiles from './tiles?atlas'`: the plugin, the pages in the cache, and the code      |
+| `src/sprites.ts`     | Reads the images of an atlas, cuts off transparent edges, and draws the pages              |
+| `src/pack.ts`        | Finds a place for each rectangle on as few pages as possible                               |
+| `client.d.ts`        | Types for `?atlas`, published as it is                                                     |
 | `src/half.ts`        | Halves the width and height of a texture, for small screens                                |
 | `src/small.ts`       | Decides which files in `public/` with `@2x` get one with `@1x`                             |
 | `src/sheets.ts`      | Reads sprite sheets, and halves their numbers                                              |
@@ -82,6 +86,16 @@ Run `npm run check` and `npm test` before you say that something is done. After 
 - `withImports()` also returns modules from other servers, which are not in the output.
 - `concurrency` is not for videos. One video already uses most of the processor.
 - Raise `VERSION` in `src/textures.ts` when the same options give other files.
+- Only PixiJS reads `meta.scale`. With `smallScreens`, it is 1 or 2, so the examples for Phaser and three.js divide by it.
+- The names of sprites are the interface of an atlas. They are paths in the folder with the extension, or `hero.png` and `hero.webp` would be the same.
+- Sprites have two own pixels around them and start at multiples of 4. In our test, a WebP page with other numbers showed neighbors, or was larger. Compare with `test/atlas.test.ts` and in PixiJS, Phaser and three.js before you change `BORDER` or `STEP`.
+- Sprites are not rotated. It saves only 0.4 to 3% of the area, and three.js and Babylon.js cannot turn them back.
+- Trimmed parts start at even numbers. Otherwise, the page for small screens would have half pixels.
+- The name of a sprite says nothing about its kind. `arm.png` in an atlas is a picture, so only `textures.data` or the name of the whole folder make a page exact.
+- The game downloads the lists of sprites. That is why the script has short lists, and `createAtlas` in `src/atlas.ts` makes the long format from them.
+- The atlas plugin has no `apply`. It also works in dev and with `SQUEEZEKIT_GAME_DISABLE`, because the code of a game does not run without its import.
+- `addWatchFile()` with a folder is right for a build. In dev, Vite would try to import the folder, so `server.watcher` gets it.
+- Raise `VERSION` in `src/atlas.ts` when the same images give other pages, and `PAGE_VERSION` in `src/textures.ts` when the same page gives another file.
 - `sideEffects: false` in `package.json` also counts for files in this folder. The playground has its own `package.json`, or its pages would be empty.
 - A browser that is in the background draws nothing. PlayCanvas then waits forever.
 - `src/progress.ts` becomes a part of games. Keep it tiny, import only `src/list.ts` there, and use nothing that needs Node.js. It is a separate entry in `tsdown.config.ts`, so it does not share a file with the plugin.
@@ -92,5 +106,7 @@ Run `npm run check` and `npm test` before you say that something is done. After 
 - `loaded()` leaves the last byte for `done()`. Otherwise the bar would be full before the engine has the file.
 
 `docs/progress-bar.md` has an example for each engine. After changes there, run them in a browser, behind a server that compresses and sends no `Content-Length`.
+
+`docs/atlas.md` has examples for PixiJS, Phaser and three.js. After changes there, run them in a browser too. Phaser is not installed here, so use a folder outside of this one.
 
 `docs/web.md` has to match `src/web.ts`, and `docs/game.md` has to match `src/options.ts`. `test/docs.test.ts` checks this, and also examples and links in the documents.

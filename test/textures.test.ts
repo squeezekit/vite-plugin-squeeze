@@ -251,10 +251,11 @@ describe('textures in public/', () => {
   })
 })
 
-it('changes nothing in dev', () => {
+it('only creates atlases in dev', () => {
   const plugins = squeezeGame().flat() as { name: string; apply?: unknown }[]
-  const own = plugins.filter(({ name }) => name.includes('squeeze:game'))
-  expect(own).toHaveLength(4)
+  const all = plugins.filter(({ name }) => name.includes('squeeze:game'))
+  const own = all.filter(({ name }) => !name.endsWith(':game-atlas'))
+  expect([all.length, own.length]).toEqual([5, 4])
   for (const { apply } of own) expect(apply).toBe('build')
 })
 

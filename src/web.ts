@@ -11,6 +11,7 @@ import {
   bytesIn,
   check,
   createParts,
+  onlySprites,
   resolveParts,
   type ByteSize,
   type CommonOptions,
@@ -107,7 +108,7 @@ export function resolveWeb(
 
 /**
  * Makes a website smaller at build time: images, fonts, videos, sounds and glTF models. Your code
- * stays the same, and nothing changes in dev.
+ * stays the same. In dev, it only creates the sound sprites that your code imports.
  *
  * @example
  * import { defineConfig } from 'vite'
@@ -119,7 +120,7 @@ export function resolveWeb(
  */
 export function squeezeWeb(options: WebOptions = {}): PluginOption[] {
   const resolved = resolveWeb(options)
-  if (resolved.disabled) return []
+  if (resolved.disabled) return [onlySprites(resolved)]
   const { budget, report } = resolved
   let config: ResolvedConfig
   let pages: PageWeight[] | undefined

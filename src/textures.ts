@@ -1,6 +1,14 @@
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
-import { digest, fingerprint, originOf, safeStem, setOrigin, type Cache } from '@squeezekit/core'
+import {
+  digest,
+  fingerprint,
+  originOf,
+  safeStem,
+  setOrigin,
+  type Cache,
+  type Variant,
+} from '@squeezekit/core'
 import {
   QUALITY_VERSION,
   TEXTURE_TOOLS,
@@ -22,6 +30,8 @@ import type { Report } from './report.ts'
 const VERSION = 1
 /** The same for versions with half of the pixels. */
 const HALF_VERSION = 1
+/** The same for pages of an atlas. */
+const PAGE_VERSION = 1
 
 /** WebP files cannot have longer sides. */
 const LONGEST_WEBP = 16_383
@@ -61,6 +71,11 @@ export interface Textures {
    * for textures that the options exclude, and throws a `Skip` when there cannot be one.
    */
   halve(file: string): Promise<Half | undefined>
+  /**
+   * Compresses a page of an atlas, which is a PNG file in the cache. `exact` is for pages with numbers.
+   * With `half`, the new file has half of the width and height.
+   */
+  page(file: string, exact: boolean, half?: boolean): Promise<Variant>
   /** What is known about a file in the output, by the path of the original or the new file. */
   facts(file: string): TextureFacts | undefined
 }
@@ -75,6 +90,13 @@ export interface TextureTools {
   foreign: string[]
 }
 
+/** What `create` has to know about a file. */
+interface Job {
+  half: boolean
+  /** Pages of an atlas have no name that says what they are, so this is already known. */
+  page?: { exact: boolean }
+}
+
 const inside = (folder: string, file: string): boolean => !path.relative(folder, file).startsWith('..')
 
 /** Decides what happens with a texture, and creates the new file. */
@@ -87,7 +109,8 @@ async function decide(
     key,
     data,
     half,
-  }: { cache: Cache; options: ResolvedTextures; key: string; data: boolean; half: boolean },
+    page,
+  }: { cache: Cache; options: ResolvedTextures; key: string; data: boolean } & Job,
 ): Promise<Decision> {
   const info = await inspectTexture(input)
   if (!info) throw new Error('this is not an image that sharp can read')
@@ -107,7 +130,7 @@ async function decide(
   if (Math.max(size.width, size.height) > LONGEST_WEBP) return keep('it is too large for WebP')
   const smaller = size.width < width || size.height < height
   if (!smaller && (info.format === 'webp' || info.format === 'avif')) return keep('it is already compressed')
-  const exact = data || (await isData(file, input))
+  const exact = page ? page.exact : data || (await isData(file, input))
   // Without any loss, a JPEG would grow a lot. It is not exact anyway.
   if (exact && info.lossy && !smaller) return keep('it holds numbers, and would be larger without any loss')
   // Without any loss, AVIF files are larger than WebP files.
@@ -124,7 +147,8 @@ async function decide(
       chosen: format === 'jpeg' ? [] : options.chosen[format],
     }),
   )
-  if (!smaller && variant.bytes >= input.byteLength) return keep('it cannot get smaller')
+  // The PNG file of a page was written fast, so its size says nothing.
+  if (!page && !smaller && variant.bytes >= input.byteLength) return keep('it cannot get smaller')
   return { name, exact, size, ...(smaller ? { from: { width, height } } : {}) }
 }
 
@@ -138,9 +162,11 @@ export function createTextures(tools: TextureTools): Textures {
   const results = new Map<string, Promise<string | undefined>>()
 
   /** Takes the new file from the cache, or creates it. */
-  const create = async (file: string, input: Uint8Array, half: boolean) => {
-    const data = chosenData(file)
-    const settings = { ...options, include: 0, exclude: 0, smallScreens: undefined }
+  const create = async (file: string, input: Uint8Array, { half, page }: Job) => {
+    const data = page ? page.exact : chosenData(file)
+    // The pages of an atlas already follow `maxSize`.
+    const own = page ? { ...options, maxSize: false as const } : options
+    const settings = { ...own, include: 0, exclude: 0, smallScreens: undefined }
     // The name decides about the kind of a texture, so the same content can give two files.
     const key = digest(
       input,
@@ -152,13 +178,14 @@ export function createTextures(tools: TextureTools): Textures {
         data,
         settings,
         ...(half ? [{ half: HALF_VERSION }] : []),
+        ...(page ? [{ page: PAGE_VERSION }] : []),
       ]),
     )
     const about = await cache.find(key, 'about.json')
     let decision: Decision
     if (about) decision = JSON.parse(await readFile(about.file, 'utf8')) as Decision
     else {
-      decision = await decide(file, input, { cache, options, key, data, half })
+      decision = await decide(file, input, { cache, options: own, key, data, half, ...(page && { page }) })
       await cache.store(key, 'about.json', async () => Buffer.from(JSON.stringify(decision)))
     }
     const variant = decision.name ? await cache.find(key, decision.name) : undefined
@@ -172,7 +199,7 @@ export function createTextures(tools: TextureTools): Textures {
       if (size) known.set(file, { ...size, original: file, before: input.length, after: input.length })
       return undefined
     }
-    const { decision, variant, cached } = await create(file, input, false)
+    const { decision, variant, cached } = await create(file, input, { half: false })
     if (!variant) {
       known.set(file, { ...decision.size, original: file, before: input.length, after: input.length })
       if (decision.reason) report.skipped(report.relative(file), '', decision.reason)
@@ -188,7 +215,7 @@ export function createTextures(tools: TextureTools): Textures {
 
   const runHalf = async (file: string): Promise<Half | undefined> => {
     if (!accepts(file)) return undefined
-    const { decision, variant } = await create(file, await readFile(file), true)
+    const { decision, variant } = await create(file, await readFile(file), { half: true })
     if (!variant) throw new Skip(decision.reason)
     return { file: variant.file, size: decision.size, from: decision.from ?? decision.size }
   }
@@ -206,6 +233,11 @@ export function createTextures(tools: TextureTools): Textures {
 
   return {
     facts: (file) => known.get(path.normalize(file)),
+    async page(file, exact, half = false) {
+      const { decision, variant } = await create(file, await readFile(file), { half, page: { exact } })
+      if (!variant) throw new Error(`cannot compress a page of an atlas, because ${decision.reason}`)
+      return variant
+    },
     halve: (file) => runHalf(file).catch((error: unknown) => explain(file, error)),
     squeeze(input) {
       const file = path.normalize(input)
