@@ -28,7 +28,8 @@ description: Set up, configure and debug squeezeGame from @squeezekit/vite-plugi
 7. Set `initial` to the files that the game loads before it starts, so the report can say how large the start is.
 8. If the game has a loading bar, let it use real numbers. Copy the code for its engine from [references/progress-bar.md](references/progress-bar.md).
 9. If the game loads many small images one by one, offer an atlas. Copy the code for its engine from [references/atlas.md](references/atlas.md), and read there which images do not belong into one. It changes the code of the game, so ask the user first.
-10. Run the build, read the report and play the game. Compare it with `vite dev`, which uses the original files.
+10. If the game draws in a worker with `OffscreenCanvas`, read [the part about workers](references/how-it-works.md#games-in-a-worker). The page has to send `devicePixelRatio` and `getSizes()` to it.
+11. Run the build, read the report and play the game. Compare it with `vite dev`, which uses the original files.
 
 Start without options. The defaults suit most projects.
 
@@ -64,6 +65,9 @@ Read [references/game.md](references/game.md) for every option, its type and def
 - Expecting less graphics memory from WebP or AVIF. Only KTX2 needs less, with `models: { mode: 'full' }`.
 - Importing `@squeezekit/vite-plugin-squeeze/progress` in the Vite config. It is code for the game.
 - Expecting sizes in `vite dev`. The bar counts files there. Use `vite build` and `vite preview` to see real numbers.
+- Adding `squeezeGame()` to `worker.plugins`. It is there already.
+- Using an atlas or a progress bar in a worker without the numbers of the page. Send them with the first message.
+- Starting a game with `?worker&inline`. Such a worker cannot find files of the build.
 - Starting the game when the progress bar is full. Start it when the loader of the engine is ready.
 
 ## Check the result

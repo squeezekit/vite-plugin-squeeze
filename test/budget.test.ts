@@ -13,6 +13,7 @@ const measured = (values: Partial<Measurements>): Measurements => ({
   models: [],
   sounds: [],
   unmatched: [],
+  workers: [],
   ...values,
 })
 const check = (

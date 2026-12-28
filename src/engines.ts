@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs'
 import { findInstalled, packageDir, versionOf } from '@squeezekit/vite-plugin-squeeze-3d/tools'
+import type { Decoder } from './needs.ts'
 import type { EngineName } from './options.ts'
 
 /** What the plugin has to know about an engine. */
@@ -14,6 +15,10 @@ export interface Engine {
   avif: boolean
   /** Can load models, so `squeeze3D()` knows it. */
   models: boolean
+  /** The modules that open models. */
+  loader: RegExp | undefined
+  /** The decoders of `squeeze3D()` that also work in a worker. */
+  inWorkers: readonly Decoder[]
 }
 
 export const ENGINES: Record<EngineName, Engine> = {
@@ -24,6 +29,9 @@ export const ENGINES: Record<EngineName, Engine> = {
     mipmaps: true,
     avif: true,
     models: true,
+    loader: /[\\/]GLTFLoader\.js$/,
+    // Its loader for KTX2 is only connected in a page, because it needs an element there.
+    inWorkers: ['Meshopt'],
   },
   babylon: {
     name: 'babylon',
@@ -32,6 +40,9 @@ export const ENGINES: Record<EngineName, Engine> = {
     mipmaps: true,
     avif: true,
     models: true,
+    loader: /[\\/]node_modules[\\/](?:@babylonjs[\\/]|babylonjs-)loaders[\\/]/,
+    // It loads the one for Meshopt with `importScripts()`, which most workers do not allow.
+    inWorkers: ['KTX2'],
   },
   playcanvas: {
     name: 'playcanvas',
@@ -40,6 +51,8 @@ export const ENGINES: Record<EngineName, Engine> = {
     mipmaps: true,
     avif: false,
     models: true,
+    loader: /[\\/]node_modules[\\/]playcanvas[\\/]/,
+    inWorkers: ['Meshopt', 'KTX2'],
   },
   pixi: {
     name: 'pixi',
@@ -48,6 +61,8 @@ export const ENGINES: Record<EngineName, Engine> = {
     mipmaps: false,
     avif: true,
     models: false,
+    loader: undefined,
+    inWorkers: [],
   },
   pixi3d: {
     name: 'pixi3d',
@@ -56,6 +71,8 @@ export const ENGINES: Record<EngineName, Engine> = {
     mipmaps: true,
     avif: true,
     models: true,
+    loader: /[\\/]node_modules[\\/]@pixi[\\/]3d[\\/]/,
+    inWorkers: ['Meshopt', 'KTX2'],
   },
 }
 
@@ -80,6 +97,10 @@ export function importedEngines(modules: Iterable<string>): Engine[] {
   }
   return ALL.filter((engine) => found.has(engine))
 }
+
+/** The engines that open models, by the paths of all modules. */
+export const enginesWithLoader = (modules: readonly string[]): Engine[] =>
+  ALL.filter(({ loader }) => loader && modules.some((id) => loader.test(id)))
 
 /** `three.js 0.188.0` */
 export function describeEngine({ title, packages }: Engine, root: string): string {

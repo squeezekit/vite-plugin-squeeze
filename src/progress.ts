@@ -5,8 +5,9 @@ import { LIST_ID, shortName, type SizeList } from './list.ts'
 declare const document:
   | { baseURI: string; getElementById(id: string): { textContent: string | null } | null }
   | undefined
+declare const location: { href: string }
 
-const page = typeof document === 'undefined' ? undefined : document
+let page = typeof document === 'undefined' ? undefined : document
 
 let list: SizeList | undefined
 
@@ -47,6 +48,35 @@ export function sizeOf(files: string | Iterable<string>): number | undefined {
     sum += size
   }
   return sum
+}
+
+/** The sizes of all files, in a form that only this module reads. */
+export type FileSizes = Readonly<Record<string, number>>
+
+/**
+ * The sizes for a worker. Only a page knows them, so send them with your first message.
+ *
+ * @example
+ * worker.postMessage({ canvas, sizes: getSizes() }, [canvas])
+ */
+export function getSizes(): FileSizes {
+  find('/')
+  return list ?? {}
+}
+
+/**
+ * Takes the sizes that a page sent to this worker. Call it before `createProgress()` and
+ * `sizeOf()`.
+ *
+ * @example
+ * onmessage = ({ data }) => {
+ *   setSizes(data.sizes)
+ *   start(data.canvas)
+ * }
+ */
+export function setSizes(sizes: FileSizes): void {
+  list = sizes
+  page ??= { baseURI: location.href, getElementById: () => null }
 }
 
 /** What your loaders tell a progress bar. Files that are not in its list change nothing. */

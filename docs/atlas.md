@@ -151,7 +151,18 @@ Vite puts imported files below 4 kB into scripts by default. That needs fewer re
 
 ## What to know
 
-**Workers.** A build stops when the code of a worker imports an atlas. Import it in the code of the page, and send it to your worker with `postMessage()`.
+**Workers.** The import works there too. A worker does not know the screen of the player. For a folder with `@2x` in its name and `smallScreens`, send the number with your first message, and set it before you use the atlas:
+
+```ts
+import tiles from './sprites/tiles@2x?atlas'
+
+self.onmessage = ({ data }) => {
+  Object.assign(self, { devicePixelRatio: data.devicePixelRatio })
+  start(data.canvas, tiles.pages)
+}
+```
+
+Without it, players get the large page. An atlas does not work in a worker with `?worker&inline`, unless it is so small that it is a part of the script. [More about workers](how-it-works.md#games-in-a-worker)
 
 **Progress bars.** Use the URL of the page: `sizeOf(page.image)`. [More about progress bars](progress-bar.md)
 

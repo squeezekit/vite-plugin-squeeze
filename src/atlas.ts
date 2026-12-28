@@ -101,7 +101,7 @@ const HELPER = 'virtual:squeezekit-atlas'
  * Turns the short lists of sprites into the format of TexturePacker, which most engines read. It
  * runs in the game. A page with a version for small screens has twice the pixels that these show.
  */
-const HELPER_CODE = `
+const PAGE_CODE = `
 const createPage = ([large, small, width, height, scale, sprites]) => {
   const half = small && globalThis.devicePixelRatio <= 1
   const size = (value) => half ? Math.ceil(value / 2) : value
@@ -121,9 +121,27 @@ const createPage = ([large, small, width, height, scale, sprites]) => {
   const meta = { image, format: 'RGBA8888', size: { w: size(width), h: size(height) }, scale: half ? scale / 2 : scale }
   return { image, frames, meta }
 }
-export const createAtlas = (list) => {
+`
+const HELPER_CODE = `${PAGE_CODE}export const createAtlas = (list) => {
   const pages = list.map(createPage)
   return { pages, textures: pages.map(({ frames, meta }) => ({ ...meta, frames: Object.values(frames) })) }
+}
+`
+
+/**
+ * A worker does not know the screen. Its imports run before any message of the page arrives, so this one
+ * only chooses the pages when the game uses them for the first time.
+ */
+const WORKER_HELPER_CODE = `${PAGE_CODE}export const createAtlas = (list) => {
+  let pages, textures
+  return {
+    get pages() {
+      return (pages ??= list.map(createPage))
+    },
+    get textures() {
+      return (textures ??= this.pages.map(({ frames, meta }) => ({ ...meta, frames: Object.values(frames) })))
+    }
+  }
 }
 `
 
@@ -326,6 +344,16 @@ export function createAtlases({
     },
   }
 }
+
+/** Comes before the atlas plugin in a worker. */
+export const atlasHelperForWorkers = (name: string): Plugin => ({
+  name,
+  enforce: 'pre',
+  load: {
+    filter: { id: new RegExp(`^\0${HELPER}$`) },
+    handler: () => ({ code: WORKER_HELPER_CODE, map: { mappings: '' } }),
+  },
+})
 
 const isFolder = (file: string): Promise<boolean> =>
   stat(file).then(

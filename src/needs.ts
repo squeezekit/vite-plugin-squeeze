@@ -31,14 +31,17 @@ async function describeModel(file: string): Promise<string> {
   }
 }
 
+/** The decoders that a model needs, by its description. */
+export const decodersIn = (text: string): Decoder[] =>
+  Object.entries(EXTENSIONS).flatMap(([name, decoder]) => (text.includes(`"${name}"`) ? decoder : []))
+
 /** The decoders that a file needs. */
 export async function decodersFor(file: string): Promise<Decoder[]> {
   if (!INTERESTING.test(file)) return []
   const simple = FILES[path.extname(file).toLowerCase()]
   if (simple) return [simple]
   // `squeeze3D()` explains what is wrong with a broken model.
-  const text = await describeModel(file).catch(() => '')
-  return Object.entries(EXTENSIONS).flatMap(([name, decoder]) => (text.includes(`"${name}"`) ? decoder : []))
+  return decodersIn(await describeModel(file).catch(() => ''))
 }
 
 /** Looks at all files of a project, and returns the decoders that they need. */

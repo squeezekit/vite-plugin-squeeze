@@ -45,6 +45,7 @@ For a game, use `squeezeGame()` instead. It needs Vite 8 or later (or Vite+) and
 | Textures that scripts load, such as with `TextureLoader` | Stay as they are           | WebP, and normal maps stay exact                                     |
 | Smaller textures for small screens, such as `@1x` files  | No                         | [If you turn it on](docs/game.md#smaller-textures-for-small-screens) |
 | Many small images in one texture                         | No                         | [If you import a folder](#many-small-images-in-one-texture)          |
+| Files in the code of a worker                            | Models, sounds and videos  | [Textures and atlases too](#games-in-a-worker)                       |
 | Decoders of the engine in the build, so it works offline | Only for changed models    | Draco, KTX2 and Basis                                                |
 | Sizes of all files for a progress bar                    | No                         | [If your game asks for them](#a-progress-bar-with-real-numbers)      |
 | Report about graphics memory                             | Models                     | Models and textures                                                  |
@@ -111,6 +112,10 @@ manager.onProgress = progress.done
 
 This is for the `LoadingManager` of three.js. For PixiJS, there is `sizeOf()`. [Examples for all engines](docs/progress-bar.md)
 
+## Games in a worker
+
+A game can draw in a worker with `OffscreenCanvas`, so the page stays fast. `squeezeGame()` also changes the textures, atlases, models, sounds and decoders in the code of a worker. There is nothing to set up. [What a worker needs from the page, and which decoders work there](docs/how-it-works.md#games-in-a-worker)
+
 ## The report for games
 
 ```
@@ -159,8 +164,7 @@ Ideas for the next versions. They have no dates yet, and the order can change. I
 For games:
 
 - **Sharp text at any size.** Create MSDF fonts from normal ones.
-- **Workers.** Change textures and URLs in their code too.
-- **Files that stay as they are today:** loose KTX2 files, and fonts that scripts load.
+- **Loose KTX2 files**, which stay as they are today.
 
 For websites and games, everything that the single plugins get: [images](https://github.com/squeezekit/vite-plugin-squeeze-images#roadmap), [fonts](https://github.com/squeezekit/vite-plugin-squeeze-fonts#roadmap), [3D models](https://github.com/squeezekit/vite-plugin-squeeze-3d#roadmap), [sounds](https://github.com/squeezekit/vite-plugin-squeeze-audio#roadmap) and [videos](https://github.com/squeezekit/vite-plugin-squeeze-video#roadmap).
 

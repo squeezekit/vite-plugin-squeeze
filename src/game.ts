@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises'
+import { readFile, stat } from 'node:fs/promises'
 import path from 'node:path'
 import {
   Cache,
@@ -11,19 +11,29 @@ import {
   type AssetReplacer,
 } from '@squeezekit/core'
 import type { Plugin, PluginOption, ResolvedConfig, Rolldown } from 'vite'
-import { atlasPlugin, createAtlases, type Atlases } from './atlas.ts'
+import { atlasHelperForWorkers, atlasPlugin, createAtlases, type Atlases } from './atlas.ts'
 import { checkBudget } from './budget.ts'
 import { ENGINES, describeEngine, detectEngines, importedEngines, type Engine } from './engines.ts'
 import { measureBuild, outputFiles } from './measure.ts'
-import { MAY_LOAD, createOffline, type Offline } from './offline.ts'
+import { MAY_LOAD, createOffline, leftOutDecoders, otherServers, scriptsIn, type Offline } from './offline.ts'
 import { decodersFor, neededDecoders, type Decoder } from './needs.ts'
 import { optionError, resolveGame, type GameOptions } from './options.ts'
 import { NAME, TOPICS, createParts, onlySprites } from './parts.ts'
 import { publicTextures } from './public.ts'
 import { Report, type Summary } from './report.ts'
-import { addToPages, changedFiles, createList, loadableFiles, needsSizes, type SizedFile } from './sizes.ts'
+import {
+  addToPages,
+  changedFiles,
+  createList,
+  loadableFiles,
+  needsSizes,
+  workersThatAsk,
+  type SizedFile,
+} from './sizes.ts'
 import { createSmallFiles } from './small.ts'
 import { createTextures, type Textures } from './textures.ts'
+import { keepPublicModels, modelWarnings, supportWorkers, type Refusal } from './worker-parts.ts'
+import { inWorker, type Workers } from './workers.ts'
 
 const TEXTURE = /\.(?:png|jpe?g|webp|avif)$/i
 const TEXTURE_ID = /\.(?:png|jpe?g|webp|avif)(?:$|\?)/i
@@ -31,9 +41,13 @@ const TEXTURE_ID = /\.(?:png|jpe?g|webp|avif)(?:$|\?)/i
 const NOT_A_SCRIPT = /\.(?:html?|css|scss|sass|less|styl|stylus|pcss|postcss|sss)(?:$|\?)|[?&]type=style\b/
 
 /** The decoders that the originals of all files in the output need. */
-async function decodersInUse(bundle: Rolldown.OutputBundle, root: string): Promise<Set<Decoder>> {
+async function decodersInUse(
+  bundle: Rolldown.OutputBundle,
+  root: string,
+  workers: Workers,
+): Promise<Set<Decoder>> {
   const originals = Object.values(bundle)
-    .flatMap((file) => (file.type === 'asset' ? file.originalFileNames : []))
+    .flatMap((file) => (file.type === 'asset' ? workers.originalsOf(file) : []))
     .map((name) => path.resolve(root, name))
   return new Set((await Promise.all(originals.map((file) => decodersFor(originOf(file) ?? file)))).flat())
 }
@@ -43,12 +57,13 @@ function smallPages(
   bundle: Rolldown.OutputBundle,
   root: string,
   small: ReadonlyMap<string, string>,
+  workers: Workers,
 ): [name: string, large: string][] {
   if (small.size === 0) return []
   const names = new Map(
     Object.values(bundle).flatMap((file) =>
       file.type === 'asset'
-        ? file.originalFileNames.map((name) => [path.resolve(root, name), file.fileName] as const)
+        ? workers.originalsOf(file).map((name) => [path.resolve(root, name), file.fileName] as const)
         : [],
     ),
   )
@@ -83,6 +98,8 @@ export function squeezeGame(options: GameOptions = {}): PluginOption[] {
   let result: Omit<Summary, 'budget' | 'verdict'> | undefined
   /** The files for small screens, with the names of the large ones. */
   const small = new Map<string, string>()
+  /** Models in `public/` that a worker could not open. */
+  let keptModels = new Map<string, Refusal[]>()
 
   const isServer = (hook: Rolldown.PluginContext): boolean => hook.environment.config.consumer === 'server'
 
@@ -112,21 +129,27 @@ export function squeezeGame(options: GameOptions = {}): PluginOption[] {
     },
   )
   // The code of the game does not work without its atlases.
-  if (resolved.disabled) return [atlas, onlySprites(resolved)]
+  if (resolved.disabled) {
+    const sprites = onlySprites(resolved)
+    const { plugin } = supportWorkers({
+      name: `${NAME}:game-workers`,
+      parts: { images: [], fonts: [], models: [], audio: [sprites], video: [] },
+      models: false,
+      config: () => config,
+      create: () => ({ plugins: [atlasHelperForWorkers(`${NAME}:game-atlas-helper`), ...inWorker([atlas])] }),
+    })
+    return [plugin, atlas, sprites]
+  }
+
+  let needed: () => Promise<Set<Decoder>>
 
   const start = (): void => {
     const { root } = config
     report = new Report(root, config.logger, resolved.report)
-    let needed: Promise<Set<Decoder>> | undefined
-    offline = createOffline({
-      root,
-      mode: resolved.offline,
-      needed: () =>
-        (needed ??= neededDecoders(
-          [root, config.publicDir || root],
-          [path.resolve(root, config.build.outDir)],
-        )),
-    })
+    let found: Promise<Set<Decoder>> | undefined
+    needed = () =>
+      (found ??= neededDecoders([root, config.publicDir || root], [path.resolve(root, config.build.outDir)]))
+    offline = createOffline({ root, mode: resolved.offline, needed })
     const { cache, dir } = openCache()
     const images = resolved.images ? resolved.images.cacheDir : undefined
     const chosen = process.env['SQUEEZEKIT_IMAGE_CACHE_DIR'] || images
@@ -178,6 +201,7 @@ export function squeezeGame(options: GameOptions = {}): PluginOption[] {
       if (blind && resolved.textures && resolved.textures.format === 'avif') {
         throw optionError(`${blind.title} cannot load AVIF textures. Set "format" of "textures" to "webp".`)
       }
+      workers.clear()
       start()
     },
     buildStart() {
@@ -202,16 +226,34 @@ export function squeezeGame(options: GameOptions = {}): PluginOption[] {
     },
   }
 
-  const local: Plugin = {
+  const loadLocally = (from: () => Offline): Plugin => ({
     name: `${NAME}:game-offline`,
     apply: 'build',
     transform: {
       filter: { id: { exclude: /[?&](?:raw|url)\b|\.(?:css|html|json)$/ }, code: MAY_LOAD },
       handler(code, id) {
         if (isServer(this)) return undefined
-        return offline.transform(this, code, id, this.environment.config.build.assetsDir)
+        return from().transform(this, code, id, this.environment.config.build.assetsDir)
       },
     },
+  })
+  const local = loadLocally(() => offline)
+
+  /**
+   * With `vite build --watch`, a worker is only built again when it changes, but the report starts from
+   * the beginning. So it asks for the textures of all workers again. In other builds, they are ready.
+   */
+  const askAgain = async (bundle: Rolldown.OutputBundle): Promise<void> => {
+    const files = workers.in(bundle).flatMap(({ originals }) => [...originals.values()].flat())
+    await Promise.all(
+      files
+        .filter((file) => TEXTURE.test(file))
+        .map(async (file) => {
+          const original = originOf(file) ?? file
+          const entry = await stat(original).catch(() => undefined)
+          await (entry?.isDirectory() ? atlases.load(original) : textures?.squeeze(original))
+        }),
+    )
   }
 
   const output: Plugin = {
@@ -219,10 +261,15 @@ export function squeezeGame(options: GameOptions = {}): PluginOption[] {
     apply: 'build',
     enforce: 'post',
     async generateBundle(_, bundle) {
-      if (!textures || isServer(this)) return
+      if (isServer(this)) return
+      const { copyPublicDir } = this.environment.config.build
+      if (copyPublicDir) keptModels = await keepPublicModels(config, bundle, workers.in(bundle))
+      await askAgain(bundle)
+      if (!textures) return
       small.clear()
-      for (const [name, large] of smallPages(bundle, config.root, atlases.small)) small.set(name, large)
-      if (!this.environment.config.build.copyPublicDir) return
+      for (const [name, large] of smallPages(bundle, config.root, atlases.small, workers))
+        small.set(name, large)
+      if (!copyPublicDir) return
       const files = await publicTextures(config, bundle, TEXTURE)
       await Promise.all(
         files.map(async ({ file, name }) => {
@@ -245,12 +292,21 @@ export function squeezeGame(options: GameOptions = {}): PluginOption[] {
       order: 'post',
       async handler({ dir }, bundle) {
         if (isServer(this) || config.build.lib) return
-        const imported = importedEngines(this.getModuleIds())
-        const used = imported.length > 0 ? imported : engines
         const { root } = config
+        const modules = [...this.getModuleIds()]
+        const inWorkers = workers.in(bundle)
+        const imported = new Set([
+          ...importedEngines(modules),
+          ...inWorkers.flatMap((facts) => facts.engines),
+        ])
+        const used = imported.size > 0 ? Object.values(ENGINES).filter((one) => imported.has(one)) : engines
         const { build } = this.environment.config
-        const leftOut = offline.leftOut(bundle)
-        for (const decoder of await decodersInUse(bundle, root)) {
+        const scripts = scriptsIn(bundle, (name) => workers.scriptOf(name) !== undefined)
+        const builds = [offline, ...inWorkers.flatMap((facts) => facts.offline ?? [])]
+        const leftOut = leftOutDecoders(scripts, builds)
+        for (const text of await modelWarnings(root, bundle, inWorkers, keptModels, modules))
+          report.warn(text)
+        for (const decoder of await decodersInUse(bundle, root, workers)) {
           // The search only looks into the project, and not into packages.
           if (!leftOut.includes(decoder)) continue
           report.warn(`A file in a package needs the ${decoder} decoder. Set "offline" to "all" to add it.`)
@@ -260,6 +316,7 @@ export function squeezeGame(options: GameOptions = {}): PluginOption[] {
           measurements: await measureBuild({
             config,
             bundle,
+            workers,
             dir: dir ?? path.resolve(root, build.outDir),
             copiesPublic: build.copyPublicDir,
             initial: resolved.initial,
@@ -267,7 +324,7 @@ export function squeezeGame(options: GameOptions = {}): PluginOption[] {
             mipmaps: used.length === 0 || used.some(({ mipmaps }) => mipmaps),
             facts: (file) => textures?.facts(file) ?? atlases.facts(file),
           }),
-          servers: offline.remaining(bundle),
+          servers: otherServers(root, bundle, scripts, builds),
           leftOut,
         }
       },
@@ -301,10 +358,19 @@ export function squeezeGame(options: GameOptions = {}): PluginOption[] {
       order: 'post',
       async handler(_, bundle) {
         sized = []
-        if (isServer(this) || config.build.lib || !needsSizes(bundle)) return
+        if (isServer(this) || config.build.lib) return
+        if (!needsSizes(bundle)) {
+          for (const worker of workersThatAsk(bundle, workers)) {
+            report.warn(
+              `${report.relative(worker)} uses "${NAME}/progress", but only the page knows the sizes. Send the result of ` +
+                'getSizes() to the worker, and call setSizes() there.',
+            )
+          }
+          return
+        }
         const copiesPublic = this.environment.config.build.copyPublicDir
-        const files = await outputFiles({ config, bundle, copiesPublic })
-        const known = loadableFiles(bundle, files)
+        const files = await outputFiles({ config, bundle, workers, copiesPublic })
+        const known = loadableFiles(bundle, files, workers)
         const list = createList(known)
         const pages = addToPages(bundle, list)
         report.sizes({ files: known.length, bytes: JSON.stringify(list).length, pages })
@@ -328,10 +394,33 @@ export function squeezeGame(options: GameOptions = {}): PluginOption[] {
   }
 
   const { app, engine } = resolved
-  const parts = createParts(resolved, {
-    images: { app },
-    // PixiJS alone cannot load models.
-    ...(engine && { models: { engine: engine.filter((name) => name !== 'pixi') } }),
+  // PixiJS alone cannot load models.
+  const modelDefaults = engine && { engine: engine.filter((name) => name !== 'pixi') }
+  const parts = createParts(resolved, { images: { app }, ...(modelDefaults && { models: modelDefaults }) })
+  const { plugin, workers } = supportWorkers({
+    name: `${NAME}:game-workers`,
+    parts,
+    models: resolved.models && { ...modelDefaults, ...resolved.models },
+    config: () => config,
+    create(worker) {
+      let own: Offline | undefined
+      const offlineThere = (): Offline =>
+        (own ??= createOffline({
+          root: config.root,
+          // An inlined worker cannot load files of the build.
+          mode: worker().isHomeless ? false : resolved.offline,
+          needed,
+        }))
+      return {
+        plugins: [
+          atlasHelperForWorkers(`${NAME}:game-atlas-helper`),
+          ...inWorker([atlas, main]),
+          loadLocally(offlineThere),
+        ],
+        offline: offlineThere,
+      }
+    },
   })
-  return [atlas, main, local, ...parts, output, sizes]
+  const { images, fonts, models, audio, video } = parts
+  return [plugin, atlas, main, local, ...images, ...fonts, ...models, ...audio, ...video, output, sizes]
 }

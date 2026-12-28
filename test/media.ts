@@ -40,6 +40,21 @@ export function video(width: number, height: number): Buffer {
   })
 }
 
+/** Gaussian splats in a row, as most programs write them. */
+export function splats(count: number): Buffer {
+  const names = ['x', 'y', 'z', 'f_dc_0', 'f_dc_1', 'f_dc_2', 'opacity']
+  names.push('scale_0', 'scale_1', 'scale_2', 'rot_0', 'rot_1', 'rot_2', 'rot_3')
+  const header = [
+    'ply',
+    'format binary_little_endian 1.0',
+    `element vertex ${count}`,
+    ...names.map((name) => `property float ${name}`),
+    'end_header\n',
+  ].join('\n')
+  const rows = Array.from({ length: count }, (_, i) => [i, 0, 0, i % 2, 0, 1, 3, -1, -2, -1, 1, 0, 0, 0])
+  return Buffer.concat([Buffer.from(header), Buffer.from(new Float32Array(rows.flat()).buffer)])
+}
+
 /** A triangle with a texture. */
 export async function triangle(): Promise<Buffer> {
   const image = await png(256, 256, ground)

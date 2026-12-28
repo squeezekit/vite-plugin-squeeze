@@ -6,7 +6,7 @@ import { squeezeSprites } from '@squeezekit/vite-plugin-squeeze-audio/tools'
 import { squeezeFonts, type FontOptions } from '@squeezekit/vite-plugin-squeeze-fonts'
 import { squeezeImages, type ImageOptions } from '@squeezekit/vite-plugin-squeeze-images'
 import { squeezeVideo, type VideoOptions } from '@squeezekit/vite-plugin-squeeze-video'
-import type { Plugin, PluginOption } from 'vite'
+import type { Plugin } from 'vite'
 
 export const NAME = '@squeezekit/vite-plugin-squeeze'
 
@@ -147,20 +147,30 @@ const sharedOptions = (
 export const onlySprites = (options: ResolvedParts): Plugin =>
   squeezeSprites(sharedOptions(options, TOPICS.audio))
 
-/** The plugins of the other packages. `extra` has settings that only some of them know. */
+/** The plugins of the other packages. */
+export interface Parts {
+  images: Plugin[]
+  fonts: Plugin[]
+  models: Plugin[]
+  audio: Plugin[]
+  video: Plugin[]
+}
+
+/** `extra` has settings that only some of them know. */
 export function createParts(
   options: ResolvedParts,
   extra: { images?: ImageOptions; models?: ModelOptions } = {},
-): PluginOption[] {
+): Parts {
   const { images, fonts, models, audio, video } = options
   const shared = (topic: string): object => sharedOptions(options, topic)
-  return [
-    images && squeezeImages({ ...shared(TOPICS.images), ...extra.images, ...images }),
-    fonts && squeezeFonts({ ...shared(TOPICS.fonts), ...fonts }),
-    models && squeeze3D({ ...shared(TOPICS.models), ...extra.models, ...models }),
-    audio ? squeezeAudio({ ...shared(TOPICS.audio), ...audio }) : onlySprites(options),
+  return {
+    images: images ? squeezeImages({ ...shared(TOPICS.images), ...extra.images, ...images }) : [],
+    fonts: fonts ? squeezeFonts({ ...shared(TOPICS.fonts), ...fonts }) : [],
+    models: models ? squeeze3D({ ...shared(TOPICS.models), ...extra.models, ...models }) : [],
+    audio: audio ? squeezeAudio({ ...shared(TOPICS.audio), ...audio }) : [onlySprites(options)],
     // One video already uses most of the processor, so the shared `concurrency` does not count.
-    video &&
-      squeezeVideo({ ...sharedOptions({ ...options, concurrency: undefined }, TOPICS.video), ...video }),
-  ]
+    video: video
+      ? squeezeVideo({ ...sharedOptions({ ...options, concurrency: undefined }, TOPICS.video), ...video })
+      : [],
+  }
 }

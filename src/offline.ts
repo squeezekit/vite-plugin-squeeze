@@ -101,10 +101,10 @@ export interface Offline {
     id: string,
     assetsDir: string,
   ): Promise<{ code: string; map: ReturnType<MagicString['generateMap']> } | undefined>
-  /** URLs of other servers that are still in the output. */
-  remaining(bundle: Rolldown.OutputBundle): OtherServer[]
-  /** Decoders that packages load from other servers, because no file of the project needs them. */
-  leftOut(bundle: Rolldown.OutputBundle): string[]
+  /** The scripts that contain a URL that stays. */
+  readonly kept: ReadonlyMap<string, ReadonlySet<string>>
+  /** The URLs of decoders that packages load from other servers and that nobody needs, with their names. */
+  readonly unused: ReadonlyMap<string, string>
   clear(): void
 }
 
@@ -194,40 +194,61 @@ export function createOffline({ root, mode, needed }: OfflineRequest): Offline {
       if (imports.length > 0) edited.prepend(`${imports.join('\n').replaceAll('\\\\', '/')}\n`)
       return { code: edited.toString(), map: edited.generateMap({ hires: 'boundary', source: id }) }
     },
-    remaining(bundle) {
-      const files = Object.values(bundle)
-      const scripts = files.flatMap((file) => (file.type === 'chunk' ? file.code : []))
-      const found = new Map<string, string[]>()
-      for (const [url, users] of kept) {
-        // Code that nobody uses is not a part of the output.
-        if (FOR_DEVELOPERS.test(url) || !scripts.some((code) => code.includes(inCode(url)))) continue
-        found.set(url, [...users])
-      }
-      for (const file of files) {
-        if (file.type !== 'asset' || !/\.(?:html|css)$/.test(file.fileName)) continue
-        for (const [url] of textOf(file.source).matchAll(SERVER_URLS)) {
-          found.set(url, [...new Set([...(found.get(url) ?? []), file.fileName])])
-        }
-      }
-      const nameOf = (file: string): string =>
-        packageOf(file) ?? (path.isAbsolute(file) ? path.relative(root, file).replaceAll('\\', '/') : file)
-      return [...found]
-        .toSorted(([a], [b]) => (a < b ? -1 : 1))
-        .map(([url, all]) => ({
-          url,
-          users: all.map((file) => nameOf(file)).toSorted(),
-          library: all.every((file) => packageOf(file)),
-        }))
-    },
-    leftOut(bundle) {
-      const scripts = Object.values(bundle).flatMap((file) => (file.type === 'chunk' ? file.code : []))
-      const found = [...unused].filter(([url]) => scripts.some((code) => code.includes(inCode(url))))
-      return [...new Set(found.map(([, name]) => name))].toSorted()
-    },
+    kept,
+    unused,
     clear() {
       kept.clear()
       unused.clear()
       folders.clear()
     },
   }
+}
+
+/** The code of all scripts in the output. Those of workers are assets there. */
+export const scriptsIn = (bundle: Rolldown.OutputBundle, isWorker: (fileName: string) => boolean): string[] =>
+  Object.values(bundle).flatMap((file) =>
+    file.type === 'chunk' ? file.code : isWorker(file.fileName) ? textOf(file.source) : [],
+  )
+
+/** URLs of other servers that are still in the output. */
+export function otherServers(
+  root: string,
+  bundle: Rolldown.OutputBundle,
+  scripts: readonly string[],
+  builds: readonly Pick<Offline, 'kept'>[],
+): OtherServer[] {
+  const found = new Map<string, Set<string>>()
+  const add = (url: string, users: Iterable<string>): void =>
+    void found.set(url, new Set([...(found.get(url) ?? []), ...users]))
+  for (const { kept } of builds) {
+    for (const [url, users] of kept) {
+      // Code that nobody uses is not a part of the output.
+      if (FOR_DEVELOPERS.test(url) || !scripts.some((code) => code.includes(inCode(url)))) continue
+      add(url, users)
+    }
+  }
+  for (const file of Object.values(bundle)) {
+    if (file.type !== 'asset' || !/\.(?:html|css)$/.test(file.fileName)) continue
+    for (const [url] of textOf(file.source).matchAll(SERVER_URLS)) add(url, [file.fileName])
+  }
+  const nameOf = (file: string): string =>
+    packageOf(file) ?? (path.isAbsolute(file) ? path.relative(root, file).replaceAll('\\', '/') : file)
+  return [...found]
+    .toSorted(([a], [b]) => (a < b ? -1 : 1))
+    .map(([url, all]) => ({
+      url,
+      users: [...all].map((file) => nameOf(file)).toSorted(),
+      library: [...all].every((file) => packageOf(file)),
+    }))
+}
+
+/** Decoders that packages load from other servers, because no file of the project needs them. */
+export function leftOutDecoders(
+  scripts: readonly string[],
+  builds: readonly Pick<Offline, 'unused'>[],
+): string[] {
+  const found = builds
+    .flatMap(({ unused }) => [...unused])
+    .filter(([url]) => scripts.some((code) => code.includes(inCode(url))))
+  return [...new Set(found.map(([, name]) => name))].toSorted()
 }

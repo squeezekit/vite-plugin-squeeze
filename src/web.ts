@@ -18,6 +18,7 @@ import {
   type ResolvedParts,
 } from './parts.ts'
 import { weighPages, type PageWeight } from './weight.ts'
+import { keepPublicModels, modelWarnings, supportWorkers, type Refusal } from './worker-parts.ts'
 
 export interface WebBudgetOptions {
   /** Everything together. */
@@ -41,12 +42,12 @@ export interface WebBudgetOptions {
 
 export interface WebOptions extends CommonOptions {
   /**
-   * Options for `squeezeFonts()`. `false` leaves fonts in CSS as they are.
+   * Options for `squeezeFonts()`. `false` leaves all fonts as they are.
    * @default { characters: 'split' }
    */
   fonts?: boolean | FontOptions
   /**
-   * Options for `squeeze3D()`. `false` leaves glTF models and environment maps as
+   * Options for `squeeze3D()`. `false` leaves glTF models, environment maps and Gaussian splats as
    * they are.
    * @default { mode: 'safe' }
    */
@@ -120,10 +121,21 @@ export function resolveWeb(
  */
 export function squeezeWeb(options: WebOptions = {}): PluginOption[] {
   const resolved = resolveWeb(options)
-  if (resolved.disabled) return [onlySprites(resolved)]
-  const { budget, report } = resolved
   let config: ResolvedConfig
+  if (resolved.disabled) {
+    const sprites = onlySprites(resolved)
+    const { plugin } = supportWorkers({
+      name: `${NAME}:web-workers`,
+      parts: { images: [], fonts: [], models: [], audio: [sprites], video: [] },
+      models: false,
+      config: () => config,
+    })
+    return [plugin, sprites]
+  }
+  const { budget, report } = resolved
   let pages: PageWeight[] | undefined
+  /** Models in `public/` that a worker could not open. */
+  let keptModels = new Map<string, Refusal[]>()
 
   const output: Plugin = {
     name: `${NAME}:web-output`,
@@ -131,12 +143,23 @@ export function squeezeWeb(options: WebOptions = {}): PluginOption[] {
     enforce: 'post',
     configResolved(final) {
       config = final
+      workers.clear()
+    },
+    async generateBundle(_, bundle) {
+      const { consumer, build } = this.environment.config
+      if (consumer === 'server' || !build.copyPublicDir) return
+      keptModels = await keepPublicModels(config, bundle, workers.in(bundle))
     },
     writeBundle: {
       order: 'post',
       async handler({ dir }, bundle) {
         const { consumer, build } = this.environment.config
         if (consumer === 'server' || config.build.lib) return
+        const texts = await modelWarnings(config.root, bundle, workers.in(bundle), keptModels, [
+          ...this.getModuleIds(),
+        ])
+        const messages = new Messages(NAME, config.root, config.logger, report)
+        for (const text of texts) messages.warn(text)
         const found = await weighPages(bundle, dir ?? path.resolve(config.root, build.outDir))
         // One build can write several bundles, and not all of them have pages.
         if (!pages || found.length > 0) pages = found
@@ -158,5 +181,13 @@ export function squeezeWeb(options: WebOptions = {}): PluginOption[] {
       },
     },
   }
-  return [createParts(resolved), output]
+  const parts = createParts(resolved)
+  const { plugin, workers } = supportWorkers({
+    name: `${NAME}:web-workers`,
+    parts,
+    models: resolved.models,
+    config: () => config,
+  })
+  const { images, fonts, models, audio, video } = parts
+  return [plugin, ...images, ...fonts, ...models, ...audio, ...video, output]
 }

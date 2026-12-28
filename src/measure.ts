@@ -5,6 +5,10 @@ import type { Size } from '@squeezekit/core/textures'
 import { measureModel, measureTexture } from '@squeezekit/vite-plugin-squeeze-3d/tools'
 import { SOUND_FILE, measureSound } from '@squeezekit/vite-plugin-squeeze-audio/tools'
 import { createFilter, type ResolvedConfig, type Rolldown } from 'vite'
+import type { Workers } from './workers.ts'
+
+/** What only the build of a worker knows about its files. */
+export type WorkerFiles = Pick<Workers, 'originalsOf' | 'scriptOf'>
 
 /** Something that needs memory: on the graphics card, or for sounds, in the browser. */
 export interface Loaded {
@@ -25,6 +29,8 @@ export interface Measurements {
   sounds: Loaded[]
   /** Globs in `initial` that match no file. */
   unmatched: string[]
+  /** The first scripts of workers that `initial` leaves out. */
+  workers: { name: string; bytes: number }[]
 }
 
 /** What is known about a texture. */
@@ -47,6 +53,7 @@ interface OutputFile {
 export interface MeasureRequest {
   config: Pick<ResolvedConfig, 'root' | 'publicDir'>
   bundle: Rolldown.OutputBundle
+  workers: WorkerFiles
   /** The folder of the output. */
   dir: string
   /** Whether Vite copied `public/`. */
@@ -69,8 +76,9 @@ const relativeTo = (root: string, file: string): string => path.relative(root, f
 export async function outputFiles({
   config,
   bundle,
+  workers,
   copiesPublic,
-}: Pick<MeasureRequest, 'config' | 'bundle' | 'copiesPublic'>): Promise<Map<string, OutputFile>> {
+}: Pick<MeasureRequest, 'config' | 'bundle' | 'workers' | 'copiesPublic'>): Promise<Map<string, OutputFile>> {
   const files = new Map<string, OutputFile>()
   for (const [name, file] of Object.entries(bundle)) {
     if (HIDDEN.test(name)) continue
@@ -80,7 +88,13 @@ export async function outputFiles({
       files.set(name, { name, source: relativeTo(config.root, source), emitted: undefined, bytes })
       continue
     }
-    const [original] = file.originalFileNames
+    const script = workers.scriptOf(name)
+    if (script) {
+      const source = script.source ? relativeTo(config.root, script.source) : name
+      files.set(name, { name, source, emitted: undefined, bytes: Buffer.byteLength(file.source) })
+      continue
+    }
+    const [original] = workers.originalsOf(file)
     const emitted = original === undefined ? undefined : path.resolve(config.root, original)
     const source = emitted ? relativeTo(config.root, originOf(emitted) ?? emitted) : name
     files.set(name, { name, source, emitted, bytes: Buffer.byteLength(file.source) })
@@ -102,7 +116,11 @@ export async function outputFiles({
 const SVELTEKIT = /(?:^|\/)immutable\/(?:entry\/(?:start|app)|nodes\/0)\./
 
 /** Adds what scripts import, and the stylesheets that Vite loads with them. */
-export function withImports(bundle: Rolldown.OutputBundle, names: Iterable<string>): Set<string> {
+export function withImports(
+  bundle: Rolldown.OutputBundle,
+  names: Iterable<string>,
+  workers?: WorkerFiles,
+): Set<string> {
   const queue = [...names]
   const found = new Set<string>()
   for (let name = queue.pop(); name !== undefined; name = queue.pop()) {
@@ -110,6 +128,7 @@ export function withImports(bundle: Rolldown.OutputBundle, names: Iterable<strin
     found.add(name)
     const file = bundle[name]
     if (file?.type === 'chunk') queue.push(...file.imports, ...(file.viteMetadata?.importedCss ?? []))
+    else queue.push(...(workers?.scriptOf(name)?.imports ?? []))
   }
   return found
 }
@@ -142,7 +161,7 @@ const matcher = (pattern: string): ((name: string) => boolean) => {
 
 /** Measures what a build wrote to the disk. */
 export async function measureBuild(request: MeasureRequest): Promise<Measurements> {
-  const { bundle, dir, initial, small, mipmaps, facts } = request
+  const { bundle, workers, dir, initial, small, mipmaps, facts } = request
   const files = await outputFiles(request)
   const all = [...files.values()]
 
@@ -157,7 +176,7 @@ export async function measureBuild(request: MeasureRequest): Promise<Measurement
     if (found.length === 0) unmatched.push(pattern)
     start.push(...found.map(({ name }) => small.get(name) ?? name))
   }
-  const first = withImports(bundle, start)
+  const first = withImports(bundle, start, workers)
   const sum = (list: OutputFile[]): number => list.reduce((total, { bytes }) => total + bytes, 0)
   const total = sum(all)
   const least = sum(all.filter(({ name }) => first.has(name)))
@@ -165,6 +184,8 @@ export async function measureBuild(request: MeasureRequest): Promise<Measurement
 
   const textures: Loaded[] = []
   const models: Loaded[] = []
+  /** A worker can have the same file under another name, when the output has its own names for files. */
+  const seen = new Set<string>()
   /** Videos are WebM files as well. A sound sprite comes from a folder. */
   const isFromSounds = async (source: string): Promise<boolean> => {
     if (SOUND_FILE.test(source)) return true
@@ -175,6 +196,8 @@ export async function measureBuild(request: MeasureRequest): Promise<Measurement
   const sounds = new Map<string, Loaded>()
   await Promise.all(
     all.map(async ({ name, source, emitted }) => {
+      if (emitted && seen.has(emitted)) return
+      if (emitted) seen.add(emitted)
       const known = emitted && facts(emitted)
       if (known) {
         const { width, height, label = source } = known
@@ -210,5 +233,10 @@ export async function measureBuild(request: MeasureRequest): Promise<Measurement
     models: models.toSorted(largest),
     sounds: [...sounds.values()].toSorted(largest),
     unmatched,
+    workers: all.flatMap(({ name, source, bytes }) =>
+      initial.length > 0 && workers.scriptOf(name)?.isEntry && !first.has(name)
+        ? { name: source, bytes }
+        : [],
+    ),
   }
 }

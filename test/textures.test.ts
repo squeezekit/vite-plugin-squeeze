@@ -254,8 +254,9 @@ describe('textures in public/', () => {
 it('only creates atlases in dev', () => {
   const plugins = squeezeGame().flat() as { name: string; apply?: unknown }[]
   const all = plugins.filter(({ name }) => name.includes('squeeze:game'))
-  const own = all.filter(({ name }) => !name.endsWith(':game-atlas'))
-  expect([all.length, own.length]).toEqual([5, 4])
+  // Workers have no plugins of their own in dev, but the one for atlases also has to reach them.
+  const own = all.filter(({ name }) => !/:game-(?:atlas|workers)$/.test(name))
+  expect([all.length, own.length]).toEqual([6, 4])
   for (const { apply } of own) expect(apply).toBe('build')
 })
 

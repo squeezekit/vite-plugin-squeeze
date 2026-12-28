@@ -52,6 +52,55 @@ Files of jsDelivr and unpkg are replaced when you have the same version of the p
 
 Decoders are only added when a file in your project needs them, or when your own code has their URL. The search does not look into `node_modules`. If a file from there needs one, the build prints a warning.
 
+## Games in a worker
+
+A game can draw in a worker with `OffscreenCanvas`, so the page stays fast. `squeezeGame()` also changes the files that the code of a worker imports or loads: textures, atlases, models, sounds, videos and the decoders of your engine. You add nothing to `worker.plugins`. Files that the page and a worker use are encoded once, and count once in the report.
+
+Two things only the page knows. Send them with your first message:
+
+```ts
+import { getSizes } from '@squeezekit/vite-plugin-squeeze/progress'
+
+const canvas = document.querySelector('canvas')!.transferControlToOffscreen()
+const worker = new Worker(new URL('./game.worker.ts', import.meta.url), { type: 'module' })
+worker.postMessage({ canvas, devicePixelRatio, sizes: getSizes() }, [canvas])
+```
+
+- `devicePixelRatio` is for [`smallScreens`](game.md#smaller-textures-for-small-screens) and [atlases](atlas.md#what-to-know) with `@2x`. Without it, players with small screens get the large page.
+- `sizes` is for a [progress bar](progress-bar.md#in-a-worker).
+
+**Models.** Not every decoder works in a worker:
+
+| Engine     | Meshopt | KTX2 |
+| ---------- | ------- | ---- |
+| three.js   | Yes     | No   |
+| Babylon.js | No      | Yes  |
+| PlayCanvas | Yes     | Yes  |
+| PixiJS 3D  | Yes     | Yes  |
+
+Models that need one of the others stay as they are, and the build prints a warning with their names. They still get smaller with settings that need no decoder:
+
+```ts
+import { squeezeGame } from '@squeezekit/vite-plugin-squeeze'
+
+squeezeGame({
+  models: {
+    models: { '**/robot.glb': { geometry: 'quantize', textures: 'webp' } },
+  },
+})
+```
+
+- **Several engines.** When your worker imports no loader for models, the plugin looks at all engines in your `package.json`, and only uses decoders that work in each of them.
+- **Files in `public/`.** Nobody knows who loads them. So a model there stays as it is when one of your workers has an engine that could not open it.
+- **Models that the page imports and sends to a worker.** The build prints a warning when they do not work there. Import them in the worker itself, or use the settings above.
+- **Files that your own code reads**, without an engine. Add them to `exclude` of `models`.
+
+**Workers inside of a script**, with `?worker&inline`. They have no address, so they cannot find files of the build. An atlas or a sound sprite that is a file stops the build there, and decoders still come from other servers. Use `new Worker(new URL('…', import.meta.url))` for games.
+
+**The start.** `initial` can also contain the script of a worker, such as `'src/game.worker.ts'`. Without it, the report says how large this script is.
+
+`vite dev` creates atlases and sound sprites for workers too.
+
 ## Graphics memory
 
 A texture with 2048×2048 pixels needs 22 MB on the graphics card, no matter how small the PNG, WebP or AVIF file is. As KTX2 it needs 6 MB. PixiJS keeps no smaller versions of textures, so the same texture needs 17 MB there. The report adds up all textures and models, also those that your game never shows at the same time.
@@ -91,8 +140,8 @@ When the size of the start is not clear, the budget does not guess. It tells you
 
 **Frameworks.** SvelteKit and others write their HTML after the build. The plugin knows the first files of SvelteKit. For others, it only says how large the start is at most.
 
-**Workers.** Vite builds them separately. Textures and URLs in the code of a worker stay as they are, and [atlases](atlas.md#what-to-know) do not work there.
+**Loose KTX2 files.** They stay as they are.
 
-**Loose KTX2 files.** They stay as they are. So do fonts that scripts load, for example with `Assets.load('font.ttf')`.
+**Fonts that scripts load** in a worker, for example with `Assets.load()`. In the page, [they become WOFF2](https://github.com/squeezekit/vite-plugin-squeeze-fonts/blob/main/docs/how-it-works.md#fonts-in-scripts).
 
 **Time.** WebP is fast. The results are in the cache, so the next build is faster. On a build server, keep `node_modules/.cache/squeezekit` between builds.

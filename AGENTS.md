@@ -18,40 +18,42 @@ Run `npm run check` and `npm test` before you say that something is done. After 
 
 ## Code
 
-| File                 | Task                                                                                       |
-| -------------------- | ------------------------------------------------------------------------------------------ |
-| `src/index.ts`       | Entry. Exports both functions and their types                                              |
-| `src/parts.ts`       | What both functions share: common options, defaults, and the plugins of the other packages |
-| `src/web.ts`         | `squeezeWeb()` and its options                                                             |
-| `src/weight.ts`      | What a visitor downloads when a page of a website opens                                    |
-| `src/pages.ts`       | The report about pages, and their budget                                                   |
-| `src/game.ts`        | `squeezeGame()`. Returns five Vite plugins, and those of the other packages                |
-| `src/options.ts`     | Options of `squeezeGame()` with their editor documentation, defaults, checks, portals      |
-| `src/engines.ts`     | What is known about each engine, and how a project shows which one it uses                 |
-| `src/textures.ts`    | Makes the textures smaller that scripts load                                               |
-| `src/atlas.ts`       | `import tiles from './tiles?atlas'`: the plugin, the pages in the cache, and the code      |
-| `src/sprites.ts`     | Reads the images of an atlas, cuts off transparent edges, and draws the pages              |
-| `src/pack.ts`        | Finds a place for each rectangle on as few pages as possible                               |
-| `client.d.ts`        | Types for `?atlas`, published as it is                                                     |
-| `src/half.ts`        | Halves the width and height of a texture, for small screens                                |
-| `src/small.ts`       | Decides which files in `public/` with `@2x` get one with `@1x`                             |
-| `src/sheets.ts`      | Reads sprite sheets, and halves their numbers                                              |
-| `src/progress.ts`    | Code for the game: `sizeOf()` and `createProgress()`                                       |
-| `src/list.ts`        | The names of files in the list of sizes. The game and the build use it                     |
-| `src/sizes.ts`       | Decides which files a game can load, and writes their sizes into the HTML files            |
-| `src/kind.ts`        | Tells numbers for a shader and colors for people apart                                     |
-| `src/png.ts`         | Finds PNG files that a new file would change                                               |
-| `src/public.ts`      | Decides which images in `public/` belong to the game                                       |
-| `src/offline.ts`     | Finds URLs of other servers in scripts, and replaces them                                  |
-| `src/local-files.ts` | From a URL of a CDN to a file in a package                                                 |
-| `src/needs.ts`       | Which decoders the files of a project need                                                 |
-| `src/measure.ts`     | Sizes, the start of the game, and memory of textures, models and sounds                    |
-| `src/budget.ts`      | Compares a build with its budget                                                           |
-| `src/report.ts`      | What is printed after a build                                                              |
-| `draco/`             | The Draco decoder for engines that bring none along, an unchanged copy                     |
-| `playground/`        | A small game for each engine, built without and with the plugin                            |
-| `context7.json`      | What Context7 tells AI assistants about the package                                        |
-| `.claude-plugin/`    | Makes the skills a plugin for Claude. Its version has to match `package.json`              |
+| File                  | Task                                                                                       |
+| --------------------- | ------------------------------------------------------------------------------------------ |
+| `src/index.ts`        | Entry. Exports both functions and their types                                              |
+| `src/parts.ts`        | What both functions share: common options, defaults, and the plugins of the other packages |
+| `src/web.ts`          | `squeezeWeb()` and its options                                                             |
+| `src/weight.ts`       | What a visitor downloads when a page of a website opens                                    |
+| `src/pages.ts`        | The report about pages, and their budget                                                   |
+| `src/game.ts`         | `squeezeGame()`. Returns six Vite plugins, and those of the other packages                 |
+| `src/options.ts`      | Options of `squeezeGame()` with their editor documentation, defaults, checks, portals      |
+| `src/engines.ts`      | What is known about each engine, and how a project shows which one it uses                 |
+| `src/textures.ts`     | Makes the textures smaller that scripts load                                               |
+| `src/atlas.ts`        | `import tiles from './tiles?atlas'`: the plugin, the pages in the cache, and the code      |
+| `src/sprites.ts`      | Reads the images of an atlas, cuts off transparent edges, and draws the pages              |
+| `src/pack.ts`         | Finds a place for each rectangle on as few pages as possible                               |
+| `client.d.ts`         | Types for `?atlas`, published as it is                                                     |
+| `src/half.ts`         | Halves the width and height of a texture, for small screens                                |
+| `src/small.ts`        | Decides which files in `public/` with `@2x` get one with `@1x`                             |
+| `src/sheets.ts`       | Reads sprite sheets, and halves their numbers                                              |
+| `src/progress.ts`     | Code for the game: `sizeOf()`, `createProgress()`, and the sizes for workers               |
+| `src/list.ts`         | The names of files in the list of sizes. The game and the build use it                     |
+| `src/sizes.ts`        | Decides which files a game can load, and writes their sizes into the HTML files            |
+| `src/kind.ts`         | Tells numbers for a shader and colors for people apart                                     |
+| `src/png.ts`          | Finds PNG files that a new file would change                                               |
+| `src/public.ts`       | Decides which images in `public/` belong to the game                                       |
+| `src/offline.ts`      | Finds URLs of other servers in scripts, and replaces them                                  |
+| `src/local-files.ts`  | From a URL of a CDN to a file in a package                                                 |
+| `src/needs.ts`        | Which decoders the files of a project need                                                 |
+| `src/workers.ts`      | Adds plugins to the builds of workers, and remembers what only these builds know           |
+| `src/worker-parts.ts` | Models, sounds and videos in workers, and which models an engine cannot open there         |
+| `src/measure.ts`      | Sizes, the start of the game, and memory of textures, models and sounds                    |
+| `src/budget.ts`       | Compares a build with its budget                                                           |
+| `src/report.ts`       | What is printed after a build                                                              |
+| `draco/`              | The Draco decoder for engines that bring none along, an unchanged copy                     |
+| `playground/`         | A small game for each engine, built without and with the plugin                            |
+| `context7.json`       | What Context7 tells AI assistants about the package                                        |
+| `.claude-plugin/`     | Makes the skills a plugin for Claude. Its version has to match `package.json`              |
 
 ## Rules
 
@@ -68,6 +70,14 @@ Run `npm run check` and `npm test` before you say that something is done. After 
 ## Things that are easy to get wrong
 
 - Workers of engines get the URLs of decoders, and a worker has another base. That is why every URL is made absolute with `location.href`.
+- Vite builds each worker alone, before the page is written. A plugin with state would count there twice, so workers get objects of `inWorker()`. They have the hooks of the plugins in the page, and only those that change code.
+- `squeezeImages()` and `squeezeFonts()` must not run in workers. They leave marks in CSS and only replace them in `generateBundle`.
+- In the bundle of the page, files of workers have no names and no originals. `workers.originalsOf()` knows them. Only use `originalFileNames` for files that cannot come from a worker.
+- A worker with `?worker&inline` has no address. A URL of the build throws an error before its first line runs. That is why it gets no decoders, and an error for an atlas.
+- `inWorkers` in `src/engines.ts` says which decoders of `squeeze3D()` work in a worker. Try it in a browser before you change it, with `worker.format` as `iife` and `es`.
+- The code of an atlas for workers reads `devicePixelRatio` when the game uses the atlas, and not at the import. The one for the page must stay the same, or all games get new file names.
+- With `vite build --watch`, Vite does not build a worker again for a new file in a folder. `rebuildWorkers()` tells `vite:worker` about it. It also keeps the old result of a worker that did not change, but the report starts from the beginning, so `askAgain()` collects its textures.
+- Both plugins for workers have no `apply`, because `vite dev` needs atlases and sprites there with `experimental.bundledDev`.
 - With an absolute `base`, `import.meta.ROLLUP_FILE_URL_…` is only a path, and `new URL('.', path)` throws an error.
 - Decoders written with Emscripten contain `require("fs")`. They still work alone.
 - The first page of a framework is not in the bundle. SvelteKit has an entry for each page, so "all entries" is not the start of a game.

@@ -93,7 +93,7 @@ export interface GameOptions extends CommonOptions {
    */
   textures?: boolean | TextureOptions
   /**
-   * Options for `squeeze3D()`. `false` leaves glTF models and environment maps as
+   * Options for `squeeze3D()`. `false` leaves glTF models, environment maps and Gaussian splats as
    * they are.
    * @default { mode: 'small' }
    */
@@ -105,7 +105,7 @@ export interface GameOptions extends CommonOptions {
    */
   audio?: boolean | AudioOptions
   /**
-   * Options for `squeezeFonts()`. `false` leaves fonts in CSS as they are.
+   * Options for `squeezeFonts()`. `false` leaves all fonts as they are.
    * @default { characters: 'all' }
    */
   fonts?: boolean | FontOptions

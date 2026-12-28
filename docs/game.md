@@ -2,7 +2,7 @@
 
 For websites without a game, use [`squeezeWeb()`](https://github.com/squeezekit/vite-plugin-squeeze/blob/main/docs/web.md). All options are optional. Your editor completes them and shows these descriptions. A misspelled option stops the build with a suggestion.
 
-A [progress bar with real numbers](progress-bar.md) and [texture atlases](atlas.md) need no option.
+A [progress bar with real numbers](progress-bar.md), [texture atlases](atlas.md) and [games in a worker](how-it-works.md#games-in-a-worker) need no option.
 
 ## Parts
 
@@ -65,7 +65,7 @@ You do not need this code for an [atlas](atlas.md#what-the-plugin-does) of a fol
 **Type:** `boolean | ModelOptions`\
 **Default:** `{ mode: 'small' }`
 
-Options for `squeeze3D()`. `false` leaves glTF models and environment maps (`.hdr` and `.exr`) as they are. `mode: 'small'` gives the smallest download. Use `mode: 'full'` when memory on the graphics card matters more: textures become KTX2 and need about a quarter of it.
+Options for `squeeze3D()`. `false` leaves glTF models, environment maps (`.hdr` and `.exr`) and Gaussian splats (`.ply`) as they are. `mode: 'small'` gives the smallest download. Use `mode: 'full'` when memory on the graphics card matters more: textures become KTX2 and need about a quarter of it.
 
 ### `audio`
 
@@ -101,7 +101,7 @@ Options for `squeezeImages()`. `false` leaves images in HTML, components and CSS
 **Type:** `boolean | FontOptions`\
 **Default:** `{ characters: 'all' }`
 
-Options for `squeezeFonts()`. `false` leaves fonts in CSS as they are.
+Options for `squeezeFonts()`. `false` leaves all fonts as they are.
 
 Text on a canvas is not drawn again when a second font file arrives. That is why games get all characters in one file. If your text is in HTML, `characters: 'split'` makes the start smaller.
 
@@ -136,7 +136,7 @@ The build goes into a mobile app, for example with Capacitor. `squeezeImages()` 
 **Type:** `string | string[]`\
 **Default:** `[]`
 
-Globs for the files that the game loads before it starts, such as `['level-1/**', 'ui/*.png']`. They match the paths of your own files, in any folder. HTML, CSS and the scripts of the first page are always a part of it. Without this option, the report can only say how large the start is at least and at most.
+Globs for the files that the game loads before it starts, such as `['level-1/**', 'ui/*.png']`. They match the paths of your own files, in any folder. HTML, CSS and the scripts of the first page are always a part of it. The script of a worker is not, so add it too, such as `'src/game.worker.ts'`. Without this option, the report can only say how large the start is at least and at most.
 
 ### `budget`
 

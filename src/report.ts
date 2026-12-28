@@ -176,7 +176,7 @@ export class Report extends Messages {
   }
 
   print({ engines, measurements, servers, leftOut, budget, verdict }: Summary): void {
-    const { files, total, start, textures, models, sounds, unmatched } = measurements
+    const { files, total, start, textures, models, sounds, unmatched, workers } = measurements
     const verbose = this.level === 'verbose'
     if (this.level !== false) {
       const lines = [
@@ -195,6 +195,9 @@ export class Report extends Messages {
           ? `  Start            ${formatBytes(start.least)}`
           : `  Start            ${start.least > 0 ? `between ${formatBytes(start.least)} and` : 'at most'} ${formatBytes(start.most)}. "initial" can say what loads first`,
       )
+      for (const { name, bytes } of workers) {
+        lines.push(`    without the worker ${name}, ${formatBytes(bytes)}. "initial" can contain it too`)
+      }
       const loaded = [...textures, ...models].toSorted((a, b) => b.memory - a.memory)
       if (loaded.length > 0) {
         const parts = [

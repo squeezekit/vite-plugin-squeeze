@@ -140,6 +140,37 @@ await Promise.all(files.map(load))
 
 If your loader knows how much of a file is here, call `progress.loaded(url, bytes)` too. `bytes` is everything so far, and not only the last part.
 
+## In a worker
+
+The sizes are in the page, so a worker has to get them. Send the result of `getSizes()` with your first message:
+
+```ts
+import { getSizes } from '@squeezekit/vite-plugin-squeeze/progress'
+
+const bar = document.querySelector('progress')!
+const canvas = document.querySelector('canvas')!.transferControlToOffscreen()
+const worker = new Worker(new URL('./game.worker.ts', import.meta.url), { type: 'module' })
+worker.onmessage = ({ data }) => {
+  bar.value = data.share
+}
+worker.postMessage({ canvas, sizes: getSizes() }, [canvas])
+```
+
+Call `setSizes()` in the worker before everything else. After that, all examples of this page work there too:
+
+```ts
+import { createProgress, setSizes } from '@squeezekit/vite-plugin-squeeze/progress'
+import ground from './assets/ground.png'
+
+self.onmessage = ({ data }) => {
+  setSizes(data.sizes)
+  const progress = createProgress([ground], (share) => self.postMessage({ share }))
+  // Load your files here, and call `progress.done()`.
+}
+```
+
+Without `setSizes()`, the bar counts files. When only a worker has a progress bar, the build prints a warning, because the page has no sizes to send.
+
 ## Show megabytes
 
 ```ts
@@ -174,8 +205,6 @@ These are the bytes of the files themselves. When a server compresses them, the 
 **`vite dev`** does not know the sizes. `sizeOf()` returns `undefined`, and the bar counts files. The same happens without the plugin, for example in tests.
 
 **Frameworks.** Vite has to write the HTML file. SvelteKit and others write it themselves after the build, so the bar counts files there, and the build prints a warning.
-
-**Workers** do not know the sizes. Use the import in the code of the page.
 
 **`squeezeWeb()`** does not write the sizes. Use `squeezeGame()`.
 

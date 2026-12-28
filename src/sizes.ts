@@ -3,6 +3,7 @@ import path from 'node:path'
 import { textOf } from '@squeezekit/core'
 import type { Rolldown } from 'vite'
 import { LIST_ID, shortName, type SizeList } from './list.ts'
+import type { Workers } from './workers.ts'
 
 type OutputFile = Rolldown.OutputAsset | Rolldown.OutputChunk
 
@@ -25,6 +26,18 @@ const asksForSizes = (file: OutputFile): boolean =>
 /** Code that nobody uses is not in the output any more, so a game only pays for what it needs. */
 export const needsSizes = (bundle: Rolldown.OutputBundle): boolean => Object.values(bundle).some(asksForSizes)
 
+/** The workers that ask for sizes. Only the page has the list, so it has to send it. */
+export const workersThatAsk = (bundle: Rolldown.OutputBundle, workers: Workers): string[] =>
+  workers
+    .in(bundle)
+    .filter(({ scripts }) =>
+      [...scripts.keys()].some((name) => {
+        const file = bundle[name]
+        return file?.type === 'asset' && textOf(file.source).includes(LIST_ID)
+      }),
+    )
+    .map(({ input }) => input)
+
 /** Some plugins write a second, compressed file next to each file. */
 const COMPRESSED = /\.(?:gz|br|zst)$/
 
@@ -32,6 +45,7 @@ const COMPRESSED = /\.(?:gz|br|zst)$/
 export function loadableFiles<T extends SizedFile>(
   bundle: Rolldown.OutputBundle,
   files: ReadonlyMap<string, T>,
+  workers: Pick<Workers, 'scriptOf'>,
 ): T[] {
   const all = Object.values(bundle)
   const chunks = all.filter((file) => file.type === 'chunk')
@@ -43,7 +57,7 @@ export function loadableFiles<T extends SizedFile>(
     if (NOT_FOR_GAMES.test(name)) return false
     if (COMPRESSED.test(name) && files.has(name.replace(COMPRESSED, ''))) return false
     const file = bundle[name]
-    if (file?.type === 'chunk') return false
+    if (file?.type === 'chunk' || workers.scriptOf(name)) return false
     // Code can put a fixed name together, such as `level-${number}.json`.
     if (!file || file.names.length === 0) return true
     // The others have a hash in their name, so a script has to contain it.

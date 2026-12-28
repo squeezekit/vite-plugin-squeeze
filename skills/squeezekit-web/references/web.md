@@ -23,7 +23,7 @@ Images that a script reads with `new Image()` or a canvas stay as they are, beca
 **Type:** `boolean | ImageOptions`\
 **Default:** `{}`
 
-Images in HTML, React, Vue, Svelte and CSS become AVIF and WebP in several sizes, and icon links are completed. These are the [options of `squeezeImages()`](https://github.com/squeezekit/vite-plugin-squeeze-images/blob/main/docs/options.md).
+Images in HTML, React, Vue, Svelte, Markdown and CSS become AVIF and WebP in several sizes, and icon links are completed. These are the [options of `squeezeImages()`](https://github.com/squeezekit/vite-plugin-squeeze-images/blob/main/docs/options.md).
 
 ### `fonts`
 
@@ -55,7 +55,11 @@ Sounds become Opus and AAC. This needs [ffmpeg](https://ffmpeg.org) too. These a
 **Type:** `boolean | ModelOptions`\
 **Default:** `{ mode: 'safe' }`
 
-glTF models become smaller and still open without a decoder. `mode: 'small'` makes them even smaller when the plugin knows your engine, and adds the decoder. `mode: 'full'` also needs less memory on the graphics card. Environment maps (`.hdr` and `.exr`) get smaller without a loss. These are the [options of `squeeze3D()`](https://github.com/squeezekit/vite-plugin-squeeze-3d/blob/main/docs/options.md).
+glTF models become smaller and still open without a decoder. `mode: 'small'` makes them even smaller when the plugin knows your engine, and adds the decoder. `mode: 'full'` also needs less memory on the graphics card. Environment maps (`.hdr` and `.exr`) get smaller without a loss, and Gaussian splats (`.ply`) when your viewer can read the result. These are the [options of `squeeze3D()`](https://github.com/squeezekit/vite-plugin-squeeze-3d/blob/main/docs/options.md).
+
+## Files in workers
+
+Models, sounds, videos and sound sprites that the code of a worker imports become smaller too. You add nothing to `worker.plugins`. A model stays as it is when its decoder does not work in a worker, and the build prints a warning. [Which decoders work](https://github.com/squeezekit/vite-plugin-squeeze/blob/main/docs/how-it-works.md#games-in-a-worker)
 
 ## Size of the pages
 

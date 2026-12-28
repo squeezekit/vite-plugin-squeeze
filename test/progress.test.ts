@@ -163,3 +163,43 @@ describe('createProgress', () => {
     expect(onChange).toHaveBeenLastCalledWith(1)
   })
 })
+
+describe('in a worker', () => {
+  /** Loads the code that runs in a game in a worker, which has no page. */
+  const openWorker = async (sizes?: object) => {
+    vi.stubGlobal('document', undefined)
+    vi.stubGlobal('location', { href: 'https://games.example/one/assets/game.js' })
+    vi.resetModules()
+    const progress = await import('../src/progress.ts')
+    if (sizes) progress.setSizes(sizes as Record<string, number>)
+    return progress
+  }
+
+  it('knows the sizes that the page sends', async () => {
+    const files = { 'assets/robot.glb': 300, 'enemy.png': 100 }
+    const { getSizes } = await open(files)
+    const sizes = structuredClone(getSizes())
+    expect(sizes).toEqual(createList(Object.entries(files).map(([name, bytes]) => ({ name, bytes }))))
+
+    const { createProgress, sizeOf } = await openWorker(sizes)
+    expect(sizeOf(['https://games.example/one/assets/robot.glb', '/one/enemy.png'])).toBe(400)
+    const seen: number[] = []
+    // Loaders can report another form of a URL, also there.
+    const { done } = createProgress(['/one/assets/robot.glb', '/one/enemy.png'], (share) => seen.push(share))
+    done('https://games.example/one/assets/robot.glb')
+    done('../enemy.png')
+    expect(seen).toEqual([0, 0.75, 1])
+  })
+
+  it('counts files without them, as in dev', async () => {
+    const { getSizes } = await open()
+    expect(getSizes()).toEqual({})
+    for (const sizes of [undefined, getSizes()]) {
+      const { createProgress, sizeOf } = await openWorker(sizes)
+      expect(sizeOf('enemy.png')).toBeUndefined()
+      const seen: number[] = []
+      createProgress(['a.glb', 'b.png'], (share) => seen.push(share)).done('a.glb')
+      expect(seen).toEqual([0, 0.5])
+    }
+  })
+})
