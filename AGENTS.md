@@ -25,10 +25,16 @@ Run `npm run check` and `npm test` before you say that something is done. After 
 | `src/web.ts`         | `squeezeWeb()` and its options                                                             |
 | `src/weight.ts`      | What a visitor downloads when a page of a website opens                                    |
 | `src/pages.ts`       | The report about pages, and their budget                                                   |
-| `src/game.ts`        | `squeezeGame()`. Returns three Vite plugins, and those of the other packages               |
+| `src/game.ts`        | `squeezeGame()`. Returns four Vite plugins, and those of the other packages                |
 | `src/options.ts`     | Options of `squeezeGame()` with their editor documentation, defaults, checks, portals      |
 | `src/engines.ts`     | What is known about each engine, and how a project shows which one it uses                 |
 | `src/textures.ts`    | Makes the textures smaller that scripts load                                               |
+| `src/half.ts`        | Halves the width and height of a texture, for small screens                                |
+| `src/small.ts`       | Decides which files in `public/` with `@2x` get one with `@1x`                             |
+| `src/sheets.ts`      | Reads sprite sheets, and halves their numbers                                              |
+| `src/progress.ts`    | Code for the game: `sizeOf()` and `createProgress()`                                       |
+| `src/list.ts`        | The names of files in the list of sizes. The game and the build use it                     |
+| `src/sizes.ts`       | Decides which files a game can load, and writes their sizes into the HTML files            |
 | `src/kind.ts`        | Tells numbers for a shader and colors for people apart                                     |
 | `src/png.ts`         | Finds PNG files that a new file would change                                               |
 | `src/public.ts`      | Decides which images in `public/` belong to the game                                       |
@@ -47,7 +53,7 @@ Run `npm run check` and `npm test` before you say that something is done. After 
 
 - The license is BUSL-1.1, see [the license in simple words](https://github.com/squeezekit/vite-plugin-squeeze-images/blob/main/docs/license.md). Do not call the project open source. Do not copy code from other projects, because company licenses are sold.
 - Do not change the terms in `LICENSE` below the parameters. The Business Source License forbids it.
-- The output must not grow because of this plugin, except for decoders that the game needs, and the small fallback fonts of `squeezeFonts()`.
+- The output must not grow because of this plugin, except for decoders that the game needs, the small fallback fonts of `squeezeFonts()`, and the `@1x` files of `textures.smallScreens`, which the user has to choose.
 - Never say that a game breaks a rule when the build cannot know it. Write a note instead.
 - Leave a file as it is when something about it is unusual, and say why in the report.
 - What several plugins need belongs into `@squeezekit/core`. What only models need belongs into the 3D package. To try a change in another package before its release, run `npm run build` in it and `npm install --no-save ../<folder>` here.
@@ -65,6 +71,11 @@ Run `npm run check` and `npm test` before you say that something is done. After 
 - `squeeze3D()` connects the decoders for the files that it creates. This package only looks at the original files, or it would add them twice.
 - Texture sizes in 2D engines come from the file. That is why `maxSize` is off.
 - PixiJS can load `@pixi/3d`, and both are found then.
+- PixiJS divides all numbers of a sprite sheet by `meta.scale`, but not `borders`. They are the same in the `@1x` and the `@2x` file. TexturePacker can write 1 as the `scale` of the `@2x` file, so it is halved and never set to 1.
+- `encodeTexture()` cannot halve a sprite sheet. sharp looks at up to six pixels on each side, and those are other sprites. It also mixes in the black of transparent pixels. That is why `src/half.ts` does it.
+- Players load `hero@1x.png` or `hero@2x.png`. `src/measure.ts` counts the small one as the large one for the start.
+- The settings of `smallScreens` are not a part of the cache keys of other textures.
+- Raise `HALF_VERSION` in `src/textures.ts` when `src/half.ts` gives other pixels.
 - A sound can be in the output twice, as Opus and as AAC. Browsers load one of them, so its memory counts once.
 - Both functions can be in one config. Each plugin leaves the files alone that another instance created. `test/web.test.ts` checks this.
 - `src/weight.ts` has to find the same files as a browser. Compare it with the network log of a page before you change how it reads HTML or CSS, with a window of 1440 x 900 and two pixels for each point. What reads HTML and CSS is in `@squeezekit/core/pages`, because the `squeezekit` command uses it too.
@@ -73,5 +84,13 @@ Run `npm run check` and `npm test` before you say that something is done. After 
 - Raise `VERSION` in `src/textures.ts` when the same options give other files.
 - `sideEffects: false` in `package.json` also counts for files in this folder. The playground has its own `package.json`, or its pages would be empty.
 - A browser that is in the background draws nothing. PlayCanvas then waits forever.
+- `src/progress.ts` becomes a part of games. Keep it tiny, import only `src/list.ts` there, and use nothing that needs Node.js. It is a separate entry in `tsdown.config.ts`, so it does not share a file with the plugin.
+- The sizes must not go into a script. Its name has a hash that is final before the sizes are, so players would keep an old script with wrong numbers. That is why they are in the HTML file.
+- The plugin finds out that a game needs the sizes by the text of `LIST_ID` in its scripts. It has to stay in one piece there.
+- `game-sizes` has to be the last plugin with `generateBundle`, because the others still change files. Our own files with a fixed name, such as `@1x`, have to be in the list too.
+- The numbers are the bytes on the disk. `fetch` and `XMLHttpRequest` count bytes after the browser unpacked them, so this is right for every server. `Content-Length` is not.
+- `loaded()` leaves the last byte for `done()`. Otherwise the bar would be full before the engine has the file.
+
+`docs/progress-bar.md` has an example for each engine. After changes there, run them in a browser, behind a server that compresses and sends no `Content-Length`.
 
 `docs/web.md` has to match `src/web.ts`, and `docs/game.md` has to match `src/options.ts`. `test/docs.test.ts` checks this, and also examples and links in the documents.

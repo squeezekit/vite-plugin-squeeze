@@ -4,7 +4,8 @@
 2. **Shrink textures.** It sees PNG and JPEG files in imports, with `?url`, in `import.meta.glob`, in `new URL('./hero.png', import.meta.url)` and in `public/`. A new file is only used when it is smaller.
 3. **Shrink the rest.** `squeeze3D()`, `squeezeImages()` and `squeezeFonts()` do their work with settings for games.
 4. **Replace CDNs.** URLs of decoders in your engine, and in your own code, become URLs of files in the build.
-5. **Measure.** After everything is written, the plugin adds up sizes, looks at textures and models, and compares the result with your budget.
+5. **Write sizes.** If your game asks for them, the HTML file gets a list with the size of each file, for a [progress bar](progress-bar.md).
+6. **Measure.** After everything is written, the plugin adds up sizes, looks at textures and models, and compares the result with your budget.
 
 Nothing changes in `vite dev`.
 
@@ -23,6 +24,18 @@ These files stay as they are: animated images, images with 16 bits, with a color
 ## Files in `public/`
 
 Your code asks for them by name, so they keep it. `hero.png` then has WebP inside, and browsers and engines open it, because they look at the content. An image stays a real PNG when a page, a stylesheet, a web manifest or a `.gltf` file mentions it, or when it has a name such as `favicon` or `og`.
+
+## Small screens
+
+With [`smallScreens`](game.md#smaller-textures-for-small-screens), a build adds `hero@1x.png` for `hero@2x.png` in `public/`. It is made from your original, with the same rules as other textures. Each pixel is the average of four, which is what a graphics card shows when it draws the large file at half of its size.
+
+- **Your own files win.** Nothing is created when there is a `hero@1x.png` or a `hero.png`. For PixiJS, both mean one pixel for each point.
+- **An odd side is rounded up.** `hero@2x.png` with 101 pixels gets a small file with 51. On the screen, it is half a point larger, and the picture is not stretched.
+- **Sprite sheets** get a JSON file and an image, also with several pages. PixiJS shows the same sizes, trims and borders with both.
+- **All numbers of a sprite sheet have to be even.** With others, a sprite would show a part of its neighbors, so the sheet has no small version, and the report names the first number that is odd. In TexturePacker, a "Common divisor" of 2 for both directions and even numbers for the padding help.
+- **Bitmap fonts and Spine atlases** have no small version, and neither have their images.
+
+A player loads one of both files. The report counts the small ones for the size and the number of all files, but not for the start and the graphics memory.
 
 ## Files from other servers
 
@@ -79,6 +92,6 @@ When the size of the start is not clear, the budget does not guess. It tells you
 
 **Workers.** Vite builds them separately. Textures and URLs in the code of a worker stay as they are.
 
-**Loose KTX2 and HDR files.** They stay as they are. So do fonts that scripts load, for example with `Assets.load('font.ttf')`.
+**Loose KTX2 files.** They stay as they are. So do fonts that scripts load, for example with `Assets.load('font.ttf')`.
 
 **Time.** WebP is fast. The results are in the cache, so the next build is faster. On a build server, keep `node_modules/.cache/squeezekit` between builds.

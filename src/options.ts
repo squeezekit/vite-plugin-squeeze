@@ -33,6 +33,14 @@ export interface TextureOptions {
    */
   maxSize?: number | false
   /**
+   * Adds a file with `@1x` in its name for each texture in `public/` with `@2x`, such as
+   * `hero@1x.png` for `hero@2x.png`, with half of the width and height. The same for sprite sheets.
+   * It only helps when your game asks for these files, for example with
+   * `Assets.load('hero@{1,2}x.png')` in PixiJS.
+   * @default false
+   */
+  smallScreens?: boolean
+  /**
    * Textures with numbers for a shader or for your code, such as masks and height maps. They
    * stay exactly the same. The plugin finds most of them itself, by their name and content.
    */
@@ -85,7 +93,8 @@ export interface GameOptions extends CommonOptions {
    */
   textures?: boolean | TextureOptions
   /**
-   * Options for `squeeze3D()`. `false` leaves glTF models as they are.
+   * Options for `squeeze3D()`. `false` leaves glTF models and environment maps as
+   * they are.
    * @default { mode: 'small' }
    */
   models?: boolean | ModelOptions
@@ -127,6 +136,7 @@ export type EncodeFormat = 'webp' | 'avif'
 export interface ResolvedTextures {
   format: EncodeFormat
   maxSize: number | false
+  smallScreens: boolean
   data: FilterPattern
   encode: Record<EncodeFormat, Record<string, unknown>>
   /** Names of settings that the user chose. The quality control must not change them. */
@@ -155,7 +165,7 @@ export interface ResolvedOptions extends ResolvedParts {
 }
 
 export const ENGINE_NAMES: readonly EngineName[] = ['three', 'babylon', 'playcanvas', 'pixi', 'pixi3d']
-const TEXTURE_KEYS = ['format', 'maxSize', 'data', 'encode', 'include', 'exclude'] as const
+const TEXTURE_KEYS = ['format', 'maxSize', 'smallScreens', 'data', 'encode', 'include', 'exclude'] as const
 const BUDGET_KEYS = ['portal', 'initial', 'total', 'files', 'memory', 'otherServers', 'onExceed'] as const
 /** The names of all options. */
 export const GAME_OPTIONS: readonly string[] = [
@@ -197,7 +207,7 @@ function resolveTextures(input: GameOptions['textures']): ResolvedTextures | fal
   const options: TextureOptions = input === undefined || input === true ? {} : input
   check.object(options, '"textures"')
   check.keys(options, TEXTURE_KEYS, 'option in "textures"')
-  const { format = 'webp', maxSize = false, encode = {} } = options
+  const { format = 'webp', maxSize = false, smallScreens = false, encode = {} } = options
   check.oneOf(format, ['webp', 'avif'], '"format" of "textures"')
   if (maxSize !== false) check.positiveInteger(maxSize, '"maxSize" of "textures"')
   check.object(encode, '"encode" of "textures"')
@@ -210,6 +220,7 @@ function resolveTextures(input: GameOptions['textures']): ResolvedTextures | fal
   return {
     format,
     maxSize,
+    smallScreens: isBoolean(smallScreens, '"smallScreens" of "textures"'),
     data: options.data ?? null,
     encode: { webp: settingsFor('webp'), avif: settingsFor('avif') },
     chosen: { webp: Object.keys(encode.webp ?? {}), avif: Object.keys(encode.avif ?? {}) },

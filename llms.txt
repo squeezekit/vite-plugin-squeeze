@@ -11,6 +11,8 @@ Important details:
 - Videos and sounds need ffmpeg, which the user installs. Without it, they stay as they are.
 - Only `squeezeGame()` changes textures that scripts load, and puts the decoders of an engine into the build.
 - Textures that contain numbers, such as normal maps and masks, stay exactly the same. `textures.data` adds more of them.
+- `textures: { smallScreens: true }` in `squeezeGame()` adds `hero@1x.png` for `hero@2x.png` in `public/`, and the same for sprite sheets. The game has to ask for them, for example with `Assets.load('hero@{1,2}x.png')` in PixiJS. `vite dev` does not have these files.
+- `import { createProgress, sizeOf } from '@squeezekit/vite-plugin-squeeze/progress'` is code for the game itself, and not for the Vite config. It knows how many bytes each file has after a build with `squeezeGame()`. `createProgress(files, onChange)` returns `loaded(file, bytes)` and `done(file)` for the events of a loader. In PixiJS, pass `progressSize: sizeOf(src)` to `Assets.load()`. In `vite dev`, `sizeOf()` returns `undefined`, and the bar counts files.
 - `squeezeWeb({ budget: '1 MB' })` warns when a page downloads more, and `{ scripts: '200 kB', onExceed: 'fail' }` has limits for each kind of file. Images that scripts show are not counted.
 - In `squeezeGame()`, `budget: 'crazygames'` or `'poki'` checks the rules of these portals, and `initial` says what the game loads before it starts.
 - `vite dev` uses the original files.
@@ -21,6 +23,7 @@ Important details:
 
 - [Options of squeezeWeb()](docs/web.md): every option with type, default and example, and the environment variables
 - [Options of squeezeGame()](docs/game.md): the same for games
+- [A progress bar with real numbers](docs/progress-bar.md): examples for three.js, PixiJS, Babylon.js, PlayCanvas and other loaders
 - [How squeezeGame() works](docs/how-it-works.md): the build steps, and what to know about browsers and limits
 
 ## Optional

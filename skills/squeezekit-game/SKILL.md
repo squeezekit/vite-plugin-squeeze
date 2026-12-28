@@ -1,6 +1,6 @@
 ---
 name: squeezekit-game
-description: Set up, configure and debug squeezeGame from @squeezekit/vite-plugin-squeeze, a Vite plugin that makes web games smaller at build time (textures, glTF models, sounds, videos, images, fonts, offline decoders, size budgets). Use it when a game or 3D app built with Vite or Vite+ uses three.js, Babylon.js, PlayCanvas, PixiJS or PixiJS 3D and is large, slow to start, needs too much graphics memory, loads files from a CDN, or has to fit CrazyGames, Poki or a Capacitor app, and when the code mentions squeezeGame.
+description: Set up, configure and debug squeezeGame from @squeezekit/vite-plugin-squeeze, a Vite plugin that makes web games smaller at build time (textures, glTF models, sounds, videos, images, fonts, offline decoders, size budgets). Use it when a game or 3D app built with Vite or Vite+ uses three.js, Babylon.js, PlayCanvas, PixiJS or PixiJS 3D and is large, slow to start, needs too much graphics memory, loads files from a CDN, needs a loading bar with real progress, or has to fit CrazyGames, Poki or a Capacitor app, and when the code mentions squeezeGame.
 ---
 
 # SqueezeKit for games
@@ -26,7 +26,8 @@ description: Set up, configure and debug squeezeGame from @squeezekit/vite-plugi
 5. If the game has sounds or videos, check ffmpeg with `ffmpeg -version`. If it is missing, ask the user to install it, for example with `brew install ffmpeg`.
 6. Look for textures that contain numbers, such as levels that code reads from an image, and add them to `textures.data`.
 7. Set `initial` to the files that the game loads before it starts, so the report can say how large the start is.
-8. Run the build, read the report and play the game. Compare it with `vite dev`, which uses the original files.
+8. If the game has a loading bar, let it use real numbers. Copy the code for its engine from [references/progress-bar.md](references/progress-bar.md).
+9. Run the build, read the report and play the game. Compare it with `vite dev`, which uses the original files.
 
 Start without options. The defaults suit most projects.
 
@@ -38,6 +39,7 @@ Start without options. The defaults suit most projects.
 | Stop the build when the game is too large      | `budget: { initial: '20 MB', onExceed: 'fail' }` |
 | Less memory on the graphics card               | `models: { mode: 'full' }`                       |
 | Pixel art or data in images                    | `textures: { data: '**/pixel/*.png' }`           |
+| `@1x` files from `@2x` files, for PixiJS       | `textures: { smallScreens: true }`               |
 | A mobile app, such as Capacitor                | `app: true`                                      |
 | Smaller sounds in `public/` with the same name | `audio: { public: 'encode' }`                    |
 | A decoder that a file from a server needs      | `offline: 'all'`                                 |
@@ -48,10 +50,15 @@ Read [references/game.md](references/game.md) for every option, its type and def
 ## Common mistakes
 
 - Setting `textures.maxSize` for a 2D game. Sprites and sprite sheets would show another part of the image.
+- Setting `textures.smallScreens` without a change in the game. Its code has to ask for the `@1x` files, and `vite dev` does not have them. Copy the code for PixiJS from [references/game.md](references/game.md#smaller-textures-for-small-screens).
+- Loading `ui@{1,2}x.json` when the report says that it has no small version. Players with small screens would get an error. Load `ui@2x.json` instead.
 - Wondering about a warning that the start is not clear. Set `initial`.
 - Copying decoders into `public/` by hand. The plugin puts those that the game needs into the build.
 - Looking for smaller files in `vite dev`. They are only created in a build.
 - Expecting less graphics memory from WebP or AVIF. Only KTX2 needs less, with `models: { mode: 'full' }`.
+- Importing `@squeezekit/vite-plugin-squeeze/progress` in the Vite config. It is code for the game.
+- Expecting sizes in `vite dev`. The bar counts files there. Use `vite build` and `vite preview` to see real numbers.
+- Starting the game when the progress bar is full. Start it when the loader of the engine is ready.
 
 ## Check the result
 

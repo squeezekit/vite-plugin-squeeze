@@ -13,13 +13,15 @@ import {
 import type { Plugin, PluginOption, ResolvedConfig, Rolldown } from 'vite'
 import { checkBudget } from './budget.ts'
 import { ENGINES, describeEngine, detectEngines, importedEngines, type Engine } from './engines.ts'
-import { measureBuild } from './measure.ts'
+import { measureBuild, outputFiles } from './measure.ts'
 import { MAY_LOAD, createOffline, type Offline } from './offline.ts'
 import { decodersFor, neededDecoders, type Decoder } from './needs.ts'
 import { optionError, resolveGame, type GameOptions } from './options.ts'
 import { NAME, TOPICS, createParts } from './parts.ts'
 import { publicTextures } from './public.ts'
 import { Report, type Summary } from './report.ts'
+import { addToPages, changedFiles, createList, loadableFiles, needsSizes, type SizedFile } from './sizes.ts'
+import { createSmallFiles } from './small.ts'
 import { createTextures, type Textures } from './textures.ts'
 
 const TEXTURE = /\.(?:png|jpe?g|webp|avif)$/i
@@ -58,6 +60,8 @@ export function squeezeGame(options: GameOptions = {}): PluginOption[] {
   let textures: Textures | undefined
   let offline: Offline
   let result: Omit<Summary, 'budget' | 'verdict'> | undefined
+  /** The files for small screens, with the names of the large ones. */
+  const small = new Map<string, string>()
 
   const isServer = (hook: Rolldown.PluginContext): boolean => hook.environment.config.consumer === 'server'
 
@@ -165,6 +169,16 @@ export function squeezeGame(options: GameOptions = {}): PluginOption[] {
           if (texture) this.emitFile({ type: 'asset', fileName: name, source: await readFile(texture) })
         }),
       )
+      if (!resolved.textures || !resolved.textures.smallScreens) return
+      const request = { config, bundle, pattern: TEXTURE, images: files, textures }
+      const { files: added, missing } = await createSmallFiles(request)
+      small.clear()
+      for (const { name, large, source } of added) {
+        this.emitFile({ type: 'asset', fileName: name, source })
+        small.set(name, large)
+      }
+      const bytes = added.reduce((sum, { source }) => sum + Buffer.byteLength(source), 0)
+      report.smallScreens({ files: added.length, bytes, missing })
     },
     writeBundle: {
       order: 'post',
@@ -188,6 +202,7 @@ export function squeezeGame(options: GameOptions = {}): PluginOption[] {
             dir: dir ?? path.resolve(root, build.outDir),
             copiesPublic: build.copyPublicDir,
             initial: resolved.initial,
+            small,
             mipmaps: used.length === 0 || used.some(({ mipmaps }) => mipmaps),
             facts: (file) => textures?.facts(file),
           }),
@@ -215,11 +230,47 @@ export function squeezeGame(options: GameOptions = {}): PluginOption[] {
     },
   }
 
+  let sized: SizedFile[] = []
+  /** The sizes are only final when all other plugins are done. */
+  const sizes: Plugin = {
+    name: `${NAME}:game-sizes`,
+    apply: 'build',
+    enforce: 'post',
+    generateBundle: {
+      order: 'post',
+      async handler(_, bundle) {
+        sized = []
+        if (isServer(this) || config.build.lib || !needsSizes(bundle)) return
+        const copiesPublic = this.environment.config.build.copyPublicDir
+        const files = await outputFiles({ config, bundle, copiesPublic })
+        const known = loadableFiles(bundle, files)
+        const list = createList(known)
+        const pages = addToPages(bundle, list)
+        report.sizes({ files: known.length, bytes: JSON.stringify(list).length, pages })
+        // An output for old browsers has no pages, and not all files.
+        if (pages.length > 0) sized = known
+      },
+    },
+    writeBundle: {
+      order: 'post',
+      async handler({ dir }) {
+        if (sized.length === 0) return
+        const changed = await changedFiles(dir ?? path.resolve(config.root, config.build.outDir), sized)
+        if (changed.length === 0) return
+        const names = changed.length > 3 ? [...changed.slice(0, 3), 'others'] : changed
+        report.warn(
+          `Another plugin changed ${names.join(', ')} after the progress bar got the sizes, so it is less exact. ` +
+            'Put squeezeGame() after that plugin.',
+        )
+      },
+    },
+  }
+
   const { app, engine } = resolved
   const parts = createParts(resolved, {
     images: { app },
     // PixiJS alone cannot load models.
     ...(engine && { models: { engine: engine.filter((name) => name !== 'pixi') } }),
   })
-  return [main, local, ...parts, output]
+  return [main, local, ...parts, output, sizes]
 }

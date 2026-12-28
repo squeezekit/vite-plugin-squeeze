@@ -53,7 +53,7 @@ Sounds become Opus and AAC. This needs [ffmpeg](https://ffmpeg.org) too. These a
 **Type:** `boolean | ModelOptions`\
 **Default:** `{ mode: 'safe' }`
 
-glTF models become smaller and still open without a decoder. `mode: 'small'` makes them even smaller when the plugin knows your engine, and adds the decoder. `mode: 'full'` also needs less memory on the graphics card. These are the [options of `squeeze3D()`](https://github.com/squeezekit/vite-plugin-squeeze-3d/blob/main/docs/options.md).
+glTF models become smaller and still open without a decoder. `mode: 'small'` makes them even smaller when the plugin knows your engine, and adds the decoder. `mode: 'full'` also needs less memory on the graphics card. Environment maps (`.hdr` and `.exr`) get smaller without a loss. These are the [options of `squeeze3D()`](https://github.com/squeezekit/vite-plugin-squeeze-3d/blob/main/docs/options.md).
 
 ## Size of the pages
 

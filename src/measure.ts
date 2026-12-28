@@ -44,6 +44,8 @@ export interface MeasureRequest {
   /** Whether Vite copied `public/`. */
   copiesPublic: boolean
   initial: readonly string[]
+  /** Files for small screens, with the names of the large ones. Players load one of both. */
+  small: ReadonlyMap<string, string>
   /** Whether the engine keeps smaller versions of each texture. */
   mipmaps: boolean
   /** What is known about a texture, by the path of its original or its new file. */
@@ -55,11 +57,12 @@ const HIDDEN = /\.map$|^\.vite\//
 
 const relativeTo = (root: string, file: string): string => path.relative(root, file).replaceAll(path.sep, '/')
 
-async function outputFiles({
+/** All files of the output with their sizes, without those that players never load. */
+export async function outputFiles({
   config,
   bundle,
   copiesPublic,
-}: MeasureRequest): Promise<Map<string, OutputFile>> {
+}: Pick<MeasureRequest, 'config' | 'bundle' | 'copiesPublic'>): Promise<Map<string, OutputFile>> {
   const files = new Map<string, OutputFile>()
   for (const [name, file] of Object.entries(bundle)) {
     if (HIDDEN.test(name)) continue
@@ -131,7 +134,7 @@ const matcher = (pattern: string): ((name: string) => boolean) => {
 
 /** Measures what a build wrote to the disk. */
 export async function measureBuild(request: MeasureRequest): Promise<Measurements> {
-  const { bundle, dir, initial, mipmaps, facts } = request
+  const { bundle, dir, initial, small, mipmaps, facts } = request
   const files = await outputFiles(request)
   const all = [...files.values()]
 
@@ -141,12 +144,13 @@ export async function measureBuild(request: MeasureRequest): Promise<Measurement
     const matches = matcher(pattern)
     const found = all.filter(({ name, source }) => matches(source) || matches(name))
     if (found.length === 0) unmatched.push(pattern)
-    start.push(...found.map(({ name }) => name))
+    start.push(...found.map(({ name }) => small.get(name) ?? name))
   }
   const first = withImports(bundle, start)
   const sum = (list: OutputFile[]): number => list.reduce((total, { bytes }) => total + bytes, 0)
   const total = sum(all)
   const least = sum(all.filter(({ name }) => first.has(name)))
+  const most = initial.length > 0 ? least : sum(all.filter(({ name }) => !small.has(name)))
 
   const textures: Loaded[] = []
   const models: Loaded[] = []
@@ -184,7 +188,7 @@ export async function measureBuild(request: MeasureRequest): Promise<Measurement
   return {
     files: all.length,
     total,
-    start: { least, most: initial.length > 0 ? least : total },
+    start: { least, most },
     textures: textures.toSorted(largest),
     models: models.toSorted(largest),
     sounds: [...sounds.values()].toSorted(largest),

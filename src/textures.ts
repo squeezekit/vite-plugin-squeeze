@@ -11,6 +11,7 @@ import {
   type Size,
 } from '@squeezekit/core/textures'
 import { createFilter, type ResolvedConfig } from 'vite'
+import { Skip, halfOf, halve } from './half.ts'
 import { isData } from './kind.ts'
 import type { ResolvedTextures } from './options.ts'
 import { NAME } from './parts.ts'
@@ -19,6 +20,8 @@ import type { Report } from './report.ts'
 
 /** Raise this when the same options and tools give other textures than before. */
 const VERSION = 1
+/** The same for versions with half of the pixels. */
+const HALF_VERSION = 1
 
 /** WebP files cannot have longer sides. */
 const LONGEST_WEBP = 16_383
@@ -42,9 +45,22 @@ interface Decision {
   reason?: string
 }
 
+/** A version of a texture for small screens. */
+export interface Half {
+  file: string
+  size: Size
+  /** The size of the original. */
+  from: Size
+}
+
 export interface Textures {
   /** Creates a smaller texture. Without one, the original stays. */
   squeeze(file: string): Promise<string | undefined>
+  /**
+   * Creates a version with half of the width and height, always from the original. Returns nothing
+   * for textures that the options exclude, and throws a `Skip` when there cannot be one.
+   */
+  halve(file: string): Promise<Half | undefined>
   /** What is known about a file in the output, by the path of the original or the new file. */
   facts(file: string): TextureFacts | undefined
 }
@@ -65,7 +81,13 @@ const inside = (folder: string, file: string): boolean => !path.relative(folder,
 async function decide(
   file: string,
   input: Uint8Array,
-  { cache, options, key, data }: { cache: Cache; options: ResolvedTextures; key: string; data: boolean },
+  {
+    cache,
+    options,
+    key,
+    data,
+    half,
+  }: { cache: Cache; options: ResolvedTextures; key: string; data: boolean; half: boolean },
 ): Promise<Decision> {
   const info = await inspectTexture(input)
   if (!info) throw new Error('this is not an image that sharp can read')
@@ -79,7 +101,9 @@ async function decide(
   const unusual = unusualPng(input)
   if (unusual) return keep(unusual)
 
-  const size = fitTexture(info, options.maxSize)
+  if (half && Math.min(width, height) < 2) return keep('one of its sides has only one pixel')
+  const large = fitTexture(info, options.maxSize)
+  const size = half ? halfOf(large) : large
   if (Math.max(size.width, size.height) > LONGEST_WEBP) return keep('it is too large for WebP')
   const smaller = size.width < width || size.height < height
   if (!smaller && (info.format === 'webp' || info.format === 'avif')) return keep('it is already compressed')
@@ -89,11 +113,12 @@ async function decide(
   // Without any loss, AVIF files are larger than WebP files.
   const format = exact ? (info.lossy ? 'jpeg' : 'webp') : options.format
   const name = `${safeStem(file, 'texture')}.${format === 'jpeg' ? 'jpg' : format}`
-  const variant = await cache.store(key, name, () =>
+  const kind = exact ? 'data' : 'color'
+  const variant = await cache.store(key, name, async () =>
     encodeTexture({
-      input,
+      input: half ? await halve(input, kind) : input,
       format,
-      kind: exact ? 'data' : 'color',
+      kind,
       size,
       settings: format === 'jpeg' ? {} : options.encode[format],
       chosen: format === 'jpeg' ? [] : options.chosen[format],
@@ -112,6 +137,34 @@ export function createTextures(tools: TextureTools): Textures {
   const known = new Map<string, TextureFacts>()
   const results = new Map<string, Promise<string | undefined>>()
 
+  /** Takes the new file from the cache, or creates it. */
+  const create = async (file: string, input: Uint8Array, half: boolean) => {
+    const data = chosenData(file)
+    const settings = { ...options, include: 0, exclude: 0, smallScreens: undefined }
+    // The name decides about the kind of a texture, so the same content can give two files.
+    const key = digest(
+      input,
+      path.basename(file),
+      fingerprint([
+        VERSION,
+        QUALITY_VERSION,
+        TEXTURE_TOOLS,
+        data,
+        settings,
+        ...(half ? [{ half: HALF_VERSION }] : []),
+      ]),
+    )
+    const about = await cache.find(key, 'about.json')
+    let decision: Decision
+    if (about) decision = JSON.parse(await readFile(about.file, 'utf8')) as Decision
+    else {
+      decision = await decide(file, input, { cache, options, key, data, half })
+      await cache.store(key, 'about.json', async () => Buffer.from(JSON.stringify(decision)))
+    }
+    const variant = decision.name ? await cache.find(key, decision.name) : undefined
+    return { decision, variant, cached: Boolean(about) }
+  }
+
   const run = async (file: string): Promise<string | undefined> => {
     const input = await readFile(file)
     if (!accepts(file)) {
@@ -119,21 +172,7 @@ export function createTextures(tools: TextureTools): Textures {
       if (size) known.set(file, { ...size, original: file, before: input.length, after: input.length })
       return undefined
     }
-    const data = chosenData(file)
-    // The name decides about the kind of a texture, so the same content can give two files.
-    const key = digest(
-      input,
-      path.basename(file),
-      fingerprint([VERSION, QUALITY_VERSION, TEXTURE_TOOLS, data, { ...options, include: 0, exclude: 0 }]),
-    )
-    const about = await cache.find(key, 'about.json')
-    let decision: Decision
-    if (about) decision = JSON.parse(await readFile(about.file, 'utf8')) as Decision
-    else {
-      decision = await decide(file, input, { cache, options, key, data })
-      await cache.store(key, 'about.json', async () => Buffer.from(JSON.stringify(decision)))
-    }
-    const variant = decision.name ? await cache.find(key, decision.name) : undefined
+    const { decision, variant, cached } = await create(file, input, false)
     if (!variant) {
       known.set(file, { ...decision.size, original: file, before: input.length, after: input.length })
       if (decision.reason) report.skipped(report.relative(file), '', decision.reason)
@@ -142,28 +181,39 @@ export function createTextures(tools: TextureTools): Textures {
     const facts = { ...decision.size, original: file, before: input.length, after: variant.bytes }
     known.set(file, facts).set(variant.file, facts)
     setOrigin(variant.file, file)
-    report.variant(variant.file, Boolean(about))
+    report.variant(variant.file, cached)
     report.texture(file, { ...facts, exact: decision.exact ?? false, from: decision.from })
     return variant.file
   }
 
+  const runHalf = async (file: string): Promise<Half | undefined> => {
+    if (!accepts(file)) return undefined
+    const { decision, variant } = await create(file, await readFile(file), true)
+    if (!variant) throw new Skip(decision.reason)
+    return { file: variant.file, size: decision.size, from: decision.from ?? decision.size }
+  }
+
+  /** What `onError` says about files that cannot be read. */
+  const explain = (file: string, error: unknown): undefined => {
+    if (error instanceof Skip) throw error
+    const reason = error instanceof Error ? error.message : String(error)
+    const message = `Cannot change the texture ${report.relative(file)}: ${reason}.`
+    if (onError === 'fail') {
+      throw Object.assign(new Error(message, { cause: error }), { id: file, plugin: NAME })
+    }
+    report.warn(message)
+  }
+
   return {
     facts: (file) => known.get(path.normalize(file)),
+    halve: (file) => runHalf(file).catch((error: unknown) => explain(file, error)),
     squeeze(input) {
       const file = path.normalize(input)
       // Images in markup belong to `squeezeImages()`, and those of this plugin are finished.
       if (originOf(file) || foreign.some((folder) => inside(folder, file))) return Promise.resolve(undefined)
       let result = results.get(file)
       if (!result) {
-        result = run(file).catch((error: unknown) => {
-          const reason = error instanceof Error ? error.message : String(error)
-          const message = `Cannot change the texture ${report.relative(file)}: ${reason}.`
-          if (onError === 'fail') {
-            throw Object.assign(new Error(message, { cause: error }), { id: file, plugin: NAME })
-          }
-          report.warn(message)
-          return undefined
-        })
+        result = run(file).catch((error: unknown) => explain(file, error))
         results.set(file, result)
       }
       return result

@@ -15,6 +15,23 @@ interface TextureEntry {
   from: { width: number; height: number } | undefined
 }
 
+/** The files that `smallScreens` added. */
+export interface SmallScreens {
+  files: number
+  bytes: number
+  /** Why files have no small version. */
+  missing: ReadonlyMap<string, string>
+}
+
+/** The sizes for a progress bar. */
+export interface Sizes {
+  files: number
+  /** What the list adds to each page. */
+  bytes: number
+  /** The pages that got the list. */
+  pages: string[]
+}
+
 export interface Summary {
   engines: string[]
   measurements: Measurements
@@ -35,6 +52,8 @@ const listed = (list: Loaded[], all: boolean): string[] =>
 /** Collects what happened during a build and prints it once at the end. */
 export class Report extends Messages {
   readonly #textures = new Map<string, TextureEntry>()
+  #small: SmallScreens | undefined
+  #sizes: Sizes | undefined
 
   constructor(root: string, logger: Pick<Logger, 'info' | 'warn'>, level: ReportLevel) {
     super(NAME, root, logger, level)
@@ -42,6 +61,28 @@ export class Report extends Messages {
 
   texture(file: string, entry: TextureEntry): void {
     this.#textures.set(this.relative(file), entry)
+  }
+
+  smallScreens(small: SmallScreens): void {
+    this.#small = small
+  }
+
+  /** A build can have several outputs, and only one of them has the pages. */
+  sizes(sizes: Sizes): void {
+    if (!this.#sizes || sizes.pages.length > 0) this.#sizes = sizes
+  }
+
+  /** A game that asks for a file that is not there stops, so the reasons are not only for `'verbose'`. */
+  #smallLines(verbose: boolean): string[] {
+    if (!this.#small) return []
+    const { files, bytes, missing } = this.#small
+    const lines = [`  Small screens    ${count(files, 'file')} added, ${formatBytes(bytes)}`]
+    const reasons = [...missing]
+    const shown = verbose ? reasons : reasons.slice(0, 3)
+    for (const [name, reason] of shown) lines.push(`    ${name} has no small version: ${reason}`)
+    const others = reasons.length - shown.length
+    if (others > 0) lines.push(`    and ${count(others, 'other file')}. "report": "verbose" lists all`)
+    return lines
   }
 
   #textureLines(verbose: boolean): string[] {
@@ -74,7 +115,13 @@ export class Report extends Messages {
       const lines = [
         [...engines, count(files, 'file'), formatBytes(total)].join(', '),
         ...this.#textureLines(verbose),
+        ...this.#smallLines(verbose),
       ]
+      if (this.#sizes && this.#sizes.pages.length > 0) {
+        const { files: known, bytes, pages } = this.#sizes
+        const where = pages.length === 1 ? pages[0] : `each of ${pages.length} pages`
+        lines.push(`  Progress bar     knows ${count(known, 'file')}, with ${formatBytes(bytes)} in ${where}`)
+      }
       lines.push(
         start.least === start.most
           ? `  Start            ${formatBytes(start.least)}`
@@ -119,8 +166,16 @@ export class Report extends Messages {
         for (const [where, reason] of this.reasons) lines.push(`  skipped ${where.trim()}: ${reason}`)
       this.info(lines.join('\n'))
     }
+    if (this.#sizes?.pages.length === 0) {
+      this.warn(
+        `The code uses "${NAME}/progress", but Vite writes no HTML file for it here. ` +
+          'So it does not know the sizes, and a progress bar counts files instead of bytes.',
+      )
+    }
     for (const pattern of unmatched) this.warn(`"initial" contains "${pattern}", but no file matches it.`)
     this.#textures.clear()
+    this.#small = undefined
+    this.#sizes = undefined
     this.clear()
   }
 }

@@ -7,6 +7,7 @@
     "Requires Vite 8 or later and Node.js 26 or later.",
     "Use squeezeGame() for games and for sites that contain a game, and squeezeWeb() for other websites. Do not add both.",
     "Import { squeezeGame } or { squeezeWeb } by name. There is no default export.",
+    "createProgress() and sizeOf() from '@squeezekit/vite-plugin-squeeze/progress' are for the code of a game, and not for the Vite config.",
     "Videos and sounds need ffmpeg. Without it, they stay as they are.",
     "The license is BUSL-1.1, not an open source license. It is free for people and for companies with up to US $500,000 a year and up to 50 people. Larger companies need a paid license."
   ]

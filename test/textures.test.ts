@@ -254,7 +254,7 @@ describe('textures in public/', () => {
 it('changes nothing in dev', () => {
   const plugins = squeezeGame().flat() as { name: string; apply?: unknown }[]
   const own = plugins.filter(({ name }) => name.includes('squeeze:game'))
-  expect(own).toHaveLength(3)
+  expect(own).toHaveLength(4)
   for (const { apply } of own) expect(apply).toBe('build')
 })
 

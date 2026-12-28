@@ -2,6 +2,11 @@
 
 This project follows [Semantic Versioning](https://semver.org).
 
+## Unreleased
+
+- `textures.smallScreens` in `squeezeGame()` adds `@1x` files for textures and sprite sheets in `public/` with `@2x` in their name
+- Games can import `createProgress()` and `sizeOf()` from `@squeezekit/vite-plugin-squeeze/progress`, for a progress bar that knows how many bytes each file has
+
 ## 0.3.0
 
 The first version. It starts with 0.3.0, because all SqueezeKit packages start with the same number.

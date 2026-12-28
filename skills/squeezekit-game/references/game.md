@@ -2,23 +2,26 @@
 
 For websites without a game, use [`squeezeWeb()`](https://github.com/squeezekit/vite-plugin-squeeze/blob/main/docs/web.md). All options are optional. Your editor completes them and shows these descriptions. A misspelled option stops the build with a suggestion.
 
+A [progress bar with real numbers](progress-bar.md) needs no option.
+
 ## Parts
 
 ### `textures`
 
 **Type:** `boolean | TextureOptions`\
-**Default:** `{ format: 'webp', maxSize: false }`
+**Default:** `{ format: 'webp', maxSize: false, smallScreens: false }`
 
 PNG and JPEG files that scripts load, for example with `Assets.load()`, `TextureLoader` or `new Image()`. `false` leaves them as they are.
 
-| Option    | Default  | Meaning                                                                                                                                            |
-| --------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `format`  | `'webp'` | `'avif'` is smaller, takes longer to decode, and does not work in PlayCanvas                                                                       |
-| `maxSize` | `false`  | The longest side in pixels. Sprites and sprite sheets would show another part of the image, so only use it when your textures are on 3D models     |
-| `data`    | none     | Globs for textures with numbers. They stay exactly the same. The plugin [finds most of them itself](how-it-works.md#colors-and-numbers)            |
-| `encode`  | none     | Settings of [sharp](https://sharp.pixelplumbing.com/api-output) for `webp` and `avif`. If you set `quality`, the plugin does not raise it any more |
-| `include` | all      | Only change textures that match                                                                                                                    |
-| `exclude` | none     | Never change textures that match                                                                                                                   |
+| Option         | Default  | Meaning                                                                                                                                                  |
+| -------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `format`       | `'webp'` | `'avif'` is smaller, takes longer to decode, and does not work in PlayCanvas                                                                             |
+| `maxSize`      | `false`  | The longest side in pixels. Sprites and sprite sheets would show another part of the image, so only use it when your textures are on 3D models           |
+| `smallScreens` | `false`  | Adds `hero@1x.png` for `hero@2x.png` in `public/`, with half of the width and height. [Your game has to ask for it](#smaller-textures-for-small-screens) |
+| `data`         | none     | Globs for textures with numbers. They stay exactly the same. The plugin [finds most of them itself](how-it-works.md#colors-and-numbers)                  |
+| `encode`       | none     | Settings of [sharp](https://sharp.pixelplumbing.com/api-output) for `webp` and `avif`. If you set `quality`, the plugin does not raise it any more       |
+| `include`      | all      | Only change textures that match                                                                                                                          |
+| `exclude`      | none     | Never change textures that match                                                                                                                         |
 
 ```ts
 import { squeezeGame } from '@squeezekit/vite-plugin-squeeze'
@@ -28,12 +31,39 @@ squeezeGame({
 })
 ```
 
+#### Smaller textures for small screens
+
+`@2x` in a name means two pixels for each point of the screen. Many computers only have one, and they download four times the pixels that they can show. With `smallScreens: true`, a build adds a file with `@1x` for each texture and each sprite sheet in `public/` that has `@2x` right before its extension.
+
+```ts
+import { squeezeGame } from '@squeezekit/vite-plugin-squeeze'
+
+squeezeGame({
+  textures: { smallScreens: true },
+})
+```
+
+Players only get these files when your game asks for them. In PixiJS, this is the code:
+
+```ts
+import { Assets } from 'pixi.js'
+
+// `vite dev` has no small files. Screens can also have 1.5 or 3 pixels, and PixiJS only knows 1 and 2 here.
+const small = import.meta.env.PROD && window.devicePixelRatio <= 1
+await Assets.init({ texturePreference: { resolution: small ? 1 : 2 } })
+
+const hero = await Assets.load('hero@{1,2}x.png')
+const sheet = await Assets.load('ui@{1,2}x.json')
+```
+
+The report lists files that have no small version, and why. Load those with their full name, such as `ui@2x.json`. [What gets a small version](how-it-works.md#small-screens)
+
 ### `models`
 
 **Type:** `boolean | ModelOptions`\
 **Default:** `{ mode: 'small' }`
 
-Options for `squeeze3D()`. `false` leaves glTF models as they are. `mode: 'small'` gives the smallest download. Use `mode: 'full'` when memory on the graphics card matters more: textures become KTX2 and need about a quarter of it.
+Options for `squeeze3D()`. `false` leaves glTF models and environment maps (`.hdr` and `.exr`) as they are. `mode: 'small'` gives the smallest download. Use `mode: 'full'` when memory on the graphics card matters more: textures become KTX2 and need about a quarter of it.
 
 ### `audio`
 

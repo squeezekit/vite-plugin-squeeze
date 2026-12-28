@@ -36,16 +36,18 @@ For a game, use `squeezeGame()` instead. It needs Vite 8 or later (or Vite+) and
 
 ## What they do
 
-|                                                          | `squeezeWeb()`             | `squeezeGame()`                                  |
-| -------------------------------------------------------- | -------------------------- | ------------------------------------------------ |
-| Images in HTML, components and CSS                       | AVIF, WebP, sizes, icons   | The same                                         |
-| Fonts                                                    | Split, so pages start fast | All characters in one file, for text on a canvas |
-| Videos and sounds                                        | Yes                        | Yes, short sounds become mono                    |
-| glTF models                                              | Open without a decoder     | The smallest download                            |
-| Textures that scripts load, such as with `TextureLoader` | Stay as they are           | WebP, and normal maps stay exact                 |
-| Decoders of the engine in the build, so it works offline | Only for changed models    | Draco, KTX2 and Basis                            |
-| Report about graphics memory                             | Models                     | Models and textures                              |
-| Size budget                                              | For each page              | For the game, or for CrazyGames and Poki         |
+|                                                          | `squeezeWeb()`             | `squeezeGame()`                                                      |
+| -------------------------------------------------------- | -------------------------- | -------------------------------------------------------------------- |
+| Images in HTML, components and CSS                       | AVIF, WebP, sizes, icons   | The same                                                             |
+| Fonts                                                    | Split, so pages start fast | All characters in one file, for text on a canvas                     |
+| Videos and sounds                                        | Yes                        | Yes, short sounds become mono                                        |
+| glTF models                                              | Open without a decoder     | The smallest download                                                |
+| Textures that scripts load, such as with `TextureLoader` | Stay as they are           | WebP, and normal maps stay exact                                     |
+| Smaller textures for small screens, such as `@1x` files  | No                         | [If you turn it on](docs/game.md#smaller-textures-for-small-screens) |
+| Decoders of the engine in the build, so it works offline | Only for changed models    | Draco, KTX2 and Basis                                                |
+| Sizes of all files for a progress bar                    | No                         | [If your game asks for them](#a-progress-bar-with-real-numbers)      |
+| Report about graphics memory                             | Models                     | Models and textures                                                  |
+| Size budget                                              | For each page              | For the game, or for CrazyGames and Poki                             |
 
 `squeezeGame()` knows three.js, Babylon.js, PlayCanvas, PixiJS and PixiJS 3D, and finds yours in `package.json`. A site that contains a game only needs `squeezeGame()`, because it makes pages smaller too.
 
@@ -78,6 +80,21 @@ squeezeGame({
 
 `initial` says what your game loads before it starts. A build cannot know that alone.
 
+## A progress bar with real numbers
+
+Loading bars often count files, because a server that compresses files does not say how large they are. After a build, `squeezeGame()` knows it, and your game can ask:
+
+```ts
+import { createProgress } from '@squeezekit/vite-plugin-squeeze/progress'
+
+const progress = createProgress([robot, ground, 'enemy.png'], (share) => {
+  bar.value = share
+})
+manager.onProgress = progress.done
+```
+
+This is for the `LoadingManager` of three.js. For PixiJS, there is `sizeOf()`. [Examples for all engines](docs/progress-bar.md)
+
 ## The report for games
 
 ```
@@ -97,6 +114,7 @@ This is the small game in `playground/`. With three.js, its textures and models 
 
 - [Options of `squeezeWeb()`](docs/web.md)
 - [Options of `squeezeGame()`](docs/game.md)
+- [A progress bar for games, with real numbers](docs/progress-bar.md)
 - [How `squeezeGame()` works, and its limits](docs/how-it-works.md)
 - [Changelog](CHANGELOG.md)
 
@@ -123,11 +141,9 @@ Ideas for the next versions. They have no dates yet, and the order can change. I
 For games:
 
 - **Texture atlases.** Put many small images into one texture.
-- **Smaller textures for small screens.** Create `@1x` files from `@2x` files.
 - **Sharp text at any size.** Create MSDF fonts from normal ones.
-- **A progress bar with real numbers.** Tell your game how many bytes it has to load.
 - **Workers.** Change textures and URLs in their code too.
-- **Files that stay as they are today:** loose KTX2 and HDR files, and fonts that scripts load.
+- **Files that stay as they are today:** loose KTX2 files, and fonts that scripts load.
 
 For websites and games, everything that the single plugins get: [images](https://github.com/squeezekit/vite-plugin-squeeze-images#roadmap), [fonts](https://github.com/squeezekit/vite-plugin-squeeze-fonts#roadmap), [3D models](https://github.com/squeezekit/vite-plugin-squeeze-3d#roadmap), [sounds](https://github.com/squeezekit/vite-plugin-squeeze-audio#roadmap) and [videos](https://github.com/squeezekit/vite-plugin-squeeze-video#roadmap).
 

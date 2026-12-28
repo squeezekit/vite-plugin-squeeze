@@ -45,7 +45,8 @@ export interface WebOptions extends CommonOptions {
    */
   fonts?: boolean | FontOptions
   /**
-   * Options for `squeeze3D()`. `false` leaves glTF models as they are.
+   * Options for `squeeze3D()`. `false` leaves glTF models and environment maps as
+   * they are.
    * @default { mode: 'safe' }
    */
   models?: boolean | ModelOptions

@@ -8,7 +8,7 @@ describe('options', () => {
   it('has defaults for games', () => {
     expect(resolve({})).toMatchObject({
       engine: undefined,
-      textures: { format: 'webp', maxSize: false },
+      textures: { format: 'webp', maxSize: false, smallScreens: false },
       models: { mode: 'small' },
       audio: { mono: 'effects' },
       video: {},
@@ -62,6 +62,7 @@ describe('options', () => {
     [{ textures: 'webp' }, '"textures" must be an object'],
     [{ textures: { format: 'ktx2' } }, '"format" of "textures" must be one of "webp", "avif"'],
     [{ textures: { maxSize: '1k' } }, '"maxSize" of "textures" must be a positive whole number'],
+    [{ textures: { smallScreens: 1 } }, '"smallScreens" of "textures" must be true or false'],
     [{ textures: { encode: { png: {} } } }, 'Unknown format in "encode" "png"'],
     [{ textures: { quality: 1 } }, 'Unknown option in "textures" "quality"'],
     [{ models: 'full' }, '"models" must be an object'],

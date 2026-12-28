@@ -4,6 +4,7 @@ import path from 'node:path'
 import vm from 'node:vm'
 import { describe, expect, it } from 'vite-plus/test'
 import * as plugins from '../src/index.ts'
+import * as progress from '../src/progress.ts'
 import { GAME_OPTIONS, resolveGame } from '../src/options.ts'
 import { WEB_OPTIONS, resolveWeb } from '../src/web.ts'
 
@@ -11,7 +12,10 @@ const root = path.join(import.meta.dirname, '..')
 const read = (file: string): Promise<string> => readFile(path.join(root, file), 'utf8')
 const skills = {
   'skills/squeezekit-web': { copies: ['web.md'], run: plugins.squeezeWeb },
-  'skills/squeezekit-game': { copies: ['game.md', 'how-it-works.md'], run: plugins.squeezeGame },
+  'skills/squeezekit-game': {
+    copies: ['game.md', 'how-it-works.md', 'progress-bar.md'],
+    run: plugins.squeezeGame,
+  },
 }
 const documents = [
   'README.md',
@@ -39,8 +43,8 @@ const functions = [
     prefix: 'GAME',
     defaults: () => {
       const { textures, ...others } = resolveGame({}, {})
-      const { format, maxSize } = textures || {}
-      return { ...others, textures: { format, maxSize } }
+      const { format, maxSize, smallScreens } = textures || {}
+      return { ...others, textures: { format, maxSize, smallScreens } }
     },
   },
 ]
@@ -116,6 +120,23 @@ it('examples use options that exist', () => {
     }
   }
   expect(examples).toBeGreaterThan(2)
+})
+
+it('imports for the game exist', async () => {
+  const { exports } = JSON.parse(await read('package.json')) as { exports: Record<string, object> }
+  const config = await read('tsdown.config.ts')
+  let imports = 0
+  for (const text of texts.values()) {
+    for (const [, names, file] of text.matchAll(
+      /^import \{ (.+) \} from '@squeezekit\/vite-plugin-squeeze\/(\w+)'$/gm,
+    )) {
+      imports++
+      expect(exports[`./${file}`]).toEqual({ types: `./dist/${file}.d.ts`, default: `./dist/${file}.js` })
+      expect(config).toContain(`'src/${file}.ts'`)
+      for (const name of names!.split(', ')) expect(progress).toHaveProperty(name)
+    }
+  }
+  expect(imports).toBeGreaterThan(5)
 })
 
 describe.each(Object.entries(skills))('%s', (skill, { copies, run }) => {
