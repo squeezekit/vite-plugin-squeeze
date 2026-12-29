@@ -36,7 +36,7 @@ import {
 } from './sizes.ts'
 import { createSmallFiles } from './small.ts'
 import { createTextures, type Textures } from './textures.ts'
-import { keepPublicModels, modelWarnings, supportWorkers, type Refusal } from './worker-parts.ts'
+import { supportWorkers } from './worker-parts.ts'
 import { inWorker, type Workers } from './workers.ts'
 
 /** Images, which can become smaller and get another format. */
@@ -109,8 +109,6 @@ export function squeezeGame(options: GameOptions = {}): PluginOption[] {
   let result: Omit<Summary, 'budget' | 'verdict'> | undefined
   /** The files for small screens, with the names of the large ones. */
   const small = new Map<string, string>()
-  /** Models in `public/` that a worker could not open. */
-  let keptModels = new Map<string, Refusal[]>()
 
   const isServer = (hook: Rolldown.PluginContext): boolean => hook.environment.config.consumer === 'server'
 
@@ -150,9 +148,7 @@ export function squeezeGame(options: GameOptions = {}): PluginOption[] {
     const sprites = onlySprites(resolved)
     const { plugin } = supportWorkers({
       name: `${NAME}:game-workers`,
-      parts: { images: [], fonts: [], models: [], audio: [sprites], video: [] },
-      models: false,
-      config: () => config,
+      parts: { audio: [sprites], video: [] },
       create: () => ({
         plugins: [atlasHelperForWorkers(`${NAME}:game-atlas-helper`), ...inWorker([atlas, letters])],
       }),
@@ -281,7 +277,6 @@ export function squeezeGame(options: GameOptions = {}): PluginOption[] {
     async generateBundle(_, bundle) {
       if (isServer(this)) return
       const { copyPublicDir } = this.environment.config.build
-      if (copyPublicDir) keptModels = await keepPublicModels(config, bundle, workers.in(bundle))
       await askAgain(bundle)
       if (!textures) return
       small.clear()
@@ -324,8 +319,6 @@ export function squeezeGame(options: GameOptions = {}): PluginOption[] {
         const scripts = scriptsIn(bundle, (name) => workers.scriptOf(name) !== undefined)
         const builds = [offline, ...inWorkers.flatMap((facts) => facts.offline ?? [])]
         const leftOut = leftOutDecoders(scripts, builds)
-        for (const text of await modelWarnings(root, bundle, inWorkers, keptModels, modules))
-          report.warn(text)
         for (const decoder of await decodersInUse(bundle, root, workers)) {
           // The search only looks into the project, and not into packages.
           if (!leftOut.includes(decoder)) continue
@@ -420,8 +413,6 @@ export function squeezeGame(options: GameOptions = {}): PluginOption[] {
   const { plugin, workers } = supportWorkers({
     name: `${NAME}:game-workers`,
     parts,
-    models: resolved.models && { ...modelDefaults, ...resolved.models },
-    config: () => config,
     create(worker) {
       let own: Offline | undefined
       const offlineThere = (): Offline =>

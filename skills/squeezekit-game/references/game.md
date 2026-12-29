@@ -67,6 +67,8 @@ You do not need this code for an [atlas](atlas.md#what-the-plugin-does) of a fol
 
 Options for `squeeze3D()`. `false` leaves glTF models, environment maps (`.hdr` and `.exr`) and Gaussian splats (`.ply`) as they are. `mode: 'small'` gives the smallest download. Use `mode: 'full'` when memory on the graphics card matters more: textures become KTX2 and need about a quarter of it.
 
+For 3D games, `import url from './robot.glb?url&far'` creates a [copy for far away](https://github.com/squeezekit/vite-plugin-squeeze-3d/blob/main/docs/how-it-works.md#copies-for-far-away), with fewer triangles and smaller textures. The game shows it when the model is small on the screen.
+
 ### `audio`
 
 **Type:** `boolean | AudioOptions`\

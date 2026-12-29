@@ -1,5 +1,7 @@
 // Sound sprites: `import effects from './effects?sprite'`
 /// <reference types="@squeezekit/vite-plugin-squeeze-audio/client" />
+// Models that are far away: `import url from './robot.glb?url&far'`
+/// <reference types="@squeezekit/vite-plugin-squeeze-3d/client" />
 
 /** All images in a folder, as a few textures. It needs `squeezeGame()` in the Vite config. */
 declare module '*?atlas' {

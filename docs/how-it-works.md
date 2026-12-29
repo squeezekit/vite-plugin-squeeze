@@ -89,31 +89,7 @@ worker.postMessage({ canvas, devicePixelRatio, sizes: getSizes() }, [canvas])
 - `devicePixelRatio` is for [`smallScreens`](game.md#smaller-textures-for-small-screens) and [atlases](atlas.md#what-to-know) with `@2x`. Without it, players with small screens get the large page.
 - `sizes` is for a [progress bar](progress-bar.md#in-a-worker).
 
-**Models.** Not every decoder works in a worker:
-
-| Engine     | Meshopt | KTX2 |
-| ---------- | ------- | ---- |
-| three.js   | Yes     | No   |
-| Babylon.js | No      | Yes  |
-| PlayCanvas | Yes     | Yes  |
-| PixiJS 3D  | Yes     | Yes  |
-
-Models that need one of the others stay as they are, and the build prints a warning with their names. They still get smaller with settings that need no decoder:
-
-```ts
-import { squeezeGame } from '@squeezekit/vite-plugin-squeeze'
-
-squeezeGame({
-  models: {
-    models: { '**/robot.glb': { geometry: 'quantize', textures: 'webp' } },
-  },
-})
-```
-
-- **Several engines.** When your worker imports no loader for models, the plugin looks at all engines in your `package.json`, and only uses decoders that work in each of them.
-- **Files in `public/`.** Nobody knows who loads them. So a model there stays as it is when one of your workers has an engine that could not open it.
-- **Models that the page imports and sends to a worker.** The build prints a warning when they do not work there. Import them in the worker itself, or use the settings above.
-- **Files that your own code reads**, without an engine. Add them to `exclude` of `models`.
+**Models** get the same decoders as in the page, with three.js, `three-stdlib`, Babylon.js, PlayCanvas and PixiJS 3D. KTX2 does not work in a `SharedWorker` or with `?worker&inline`. Models for such a worker get WebP textures, and the build prints a warning. If your own code reads a model in a worker, without an engine, add the file to `exclude` of `models`. [More about models in workers](https://github.com/squeezekit/vite-plugin-squeeze-3d/blob/main/docs/how-it-works.md#workers)
 
 **Workers inside of a script**, with `?worker&inline`. They have no address, so they cannot find files of the build. An atlas, a sound sprite or the letters of a font stop the build there when they are a file, and decoders still come from other servers. Use `new Worker(new URL('…', import.meta.url))` for games.
 

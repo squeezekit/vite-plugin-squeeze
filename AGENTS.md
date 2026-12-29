@@ -50,7 +50,7 @@ Run `npm run check` and `npm test` before you say that something is done. After 
 | `src/local-files.ts`  | From a URL of a CDN to a file in a package                                                 |
 | `src/needs.ts`        | Which decoders the files of a project need                                                 |
 | `src/workers.ts`      | Adds plugins to the builds of workers, and remembers what only these builds know           |
-| `src/worker-parts.ts` | Models, sounds and videos in workers, and which models an engine cannot open there         |
+| `src/worker-parts.ts` | Sounds and videos in workers. `squeeze3D()` does the same for models without help          |
 | `src/measure.ts`      | Sizes, the start of the game, and memory of textures, models and sounds                    |
 | `src/budget.ts`       | Compares a build with its budget                                                           |
 | `src/report.ts`       | What is printed after a build                                                              |
@@ -78,7 +78,7 @@ Run `npm run check` and `npm test` before you say that something is done. After 
 - `squeezeImages()` and `squeezeFonts()` must not run in workers. They leave marks in CSS and only replace them in `generateBundle`.
 - In the bundle of the page, files of workers have no names and no originals. `workers.originalsOf()` knows them. Only use `originalFileNames` for files that cannot come from a worker.
 - A worker with `?worker&inline` has no address. A URL of the build throws an error before its first line runs. That is why it gets no decoders, and an error for an atlas or a font.
-- `inWorkers` in `src/engines.ts` says which decoders of `squeeze3D()` work in a worker. Try it in a browser before you change it, with `worker.format` as `iife` and `es`.
+- `squeeze3D()` adds its own plugins to workers. When it finds plugins there with its name or with `:worker` at the end, it does nothing. So never give the plugins of models to `inWorker()`.
 - The code of an atlas for workers reads `devicePixelRatio` when the game uses the atlas, and not at the import. The one for the page must stay the same, or all games get new file names.
 - With `vite build --watch`, Vite does not build a worker again for a new file in a folder. `rebuildWorkers()` tells `vite:worker` about it. It also keeps the old result of a worker that did not change, but the report starts from the beginning, so `askAgain()` collects its textures.
 - Both plugins for workers have no `apply`, because `vite dev` needs atlases and sprites there with `experimental.bundledDev`.

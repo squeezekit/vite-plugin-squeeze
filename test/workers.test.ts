@@ -284,16 +284,15 @@ describe('models', () => {
     expect(printed).not.toContain('stay as they are')
   })
 
-  it('stay as they are when a decoder does not work in a worker', async () => {
-    const { build, messages } = await fixture(files, { ...off, models: { mode: 'full' } })
-    const output = await build()
-    expect(await each(output)).toEqual([[], [], []])
-    const printed = messages.join('\n')
-    expect(printed).toContain(
-      'because three.js cannot use a KTX2 decoder in a worker: other.glb, public/level.glb, robot.glb. Settings',
-    )
-    expect(printed).toContain("models: { models: { '**/other.glb': { textures: 'webp' } } }")
-    expect(output.files.filter((name) => name.endsWith('.glb'))).toHaveLength(3)
+  it('get KTX2 textures and their decoder, also with the plugin twice', async () => {
+    const full: GameOptions = { ...off, models: { mode: 'full' } }
+    for (const options of [full, [full, full]]) {
+      const { build } = await fixture(files, options)
+      const output = await build()
+      const both = ['KTX2', 'Meshopt']
+      expect((await each(output)).map((names) => names.toSorted())).toEqual([both, both, both])
+      expect(named(output, /basis_transcoder/)).toHaveLength(2)
+    }
   })
 
   it('can be splats too', async () => {
@@ -322,68 +321,46 @@ describe('models', () => {
     expect(messages.join('\n').match(/3 files with splats/g)).toHaveLength(1)
   })
 
-  it('tell what to do with Babylon.js', async () => {
-    const babylon = (robotFrom: string): Files => ({
-      ...files,
-      'package.json': packages('@babylonjs/core'),
-      'game.js': `import { ImportMeshAsync } from '@babylonjs/core/Loading/sceneLoader'
-        import '@babylonjs/loaders/glTF'
-        import other from './other.glb?url'
-        ${robotFrom === 'game' ? `import robot from './robot.glb?url'; console.log(robot)` : ''}
-        console.log(ImportMeshAsync, other)`,
-      ...(robotFrom === 'main' && {
-        'main.js': `import robot from './robot.glb?url'; ${starts}.postMessage(robot)`,
-      }),
-    })
-    const inGame = await fixture(babylon('game'), models)
-    expect(await each(await inGame.build())).toEqual([[], [], []])
-    expect(inGame.messages.join('\n')).toMatch(
-      /Babylon\.js cannot use a Meshopt decoder.*geometry: 'quantize'/,
+  it('work with Babylon.js too', async () => {
+    const { build } = await fixture(
+      {
+        ...files,
+        'package.json': packages('@babylonjs/core'),
+        'game.js': `import { ImportMeshAsync } from '@babylonjs/core/Loading/sceneLoader'
+          import '@babylonjs/loaders/glTF'
+          import robot from './robot.glb?url'
+          import other from './other.glb?url'
+          console.log(ImportMeshAsync, robot, other)`,
+      },
+      { ...off, models: { mode: 'small' } },
     )
-
-    const inPage = await fixture(babylon('main'), models)
-    expect(await each(await inPage.build())).toEqual([[], ['Meshopt'], []])
-    expect(inPage.messages.join('\n')).toContain('The page imports robot.glb, but a worker opens')
-
-    const settings = await fixture(babylon('game'), {
-      ...off,
-      models: { models: { '**/*.glb': { geometry: 'quantize' } } },
-    })
-    const output = await settings.build()
-    expect((await output.read(/robot-.*glb$/)).length).toBeLessThan(robot.length)
-    expect(settings.messages.join('\n')).not.toMatch(/stay as they are|but a worker/)
+    const output = await build()
+    expect(await each(output)).toEqual([['Meshopt'], ['Meshopt'], ['Meshopt']])
+    expect(await output.scripts()).toContain('decodeGltfBufferAsync')
   })
 
-  it('stay as they are with the plugin twice', async () => {
-    const full: GameOptions = { ...off, models: { mode: 'full' } }
-    const { build } = await fixture(files, [full, full])
-    expect(await each(await build())).toEqual([[], [], []])
+  it('can have copies for far away', async () => {
+    const code = `${three}; import far from './robot.glb?url&far'; console.log(far)`
+    const { build, messages } = await fixture(
+      { ...files, 'main.js': `${starts}\n${code}`, 'game.js': code },
+      { ...off, models: { far: 50 } },
+    )
+    const output = await build()
+    const sizes = await Promise.all(
+      output.files
+        .filter((name) => /robot-.*glb$/.test(name))
+        .map(async (name) => (await output.read(name)).length),
+    )
+    expect(sizes).toHaveLength(2)
+    expect(Math.min(...sizes)).toBeLessThan(Math.max(...sizes) / 2)
+    expect(messages.join('\n')).toMatch(/1 copy for far away[^]*: 4 models/)
   })
 
   it('say when the worker has no engine', async () => {
     const code = `import robot from './robot.glb?url'; fetch(robot).then(console.log)`
     const { build, messages } = await fixture({ ...files, 'game.js': code }, models)
     await build()
-    expect(messages.join('\n')).toContain(
-      'game.js imports robot.glb, and only an engine can open the new file',
-    )
-  })
-
-  it('also restore .gltf files in public/', async () => {
-    const text = robot.toString('latin1', 20, 20 + robot.readUInt32LE(12))
-    const data = robot.subarray(28 + robot.readUInt32LE(12))
-    const json = JSON.parse(text)
-    json.buffers[0].uri = 'level.bin'
-    const { build } = await fixture(
-      { ...files, 'public/a/level.gltf': JSON.stringify(json), 'public/a/level.bin': data },
-      { ...off, models: { mode: 'full' } },
-    )
-    const output = await build()
-    expect(JSON.parse(await output.text('a/level.gltf'))).toEqual(json)
-    expect(output.files.filter((name) => name.startsWith('a/')).toSorted()).toEqual([
-      'a/level.bin',
-      'a/level.gltf',
-    ])
+    expect(messages.join('\n')).toContain('game.js loads it, but has no engine')
   })
 
   it('work in an inlined worker when they need no other file', async () => {
@@ -400,8 +377,10 @@ describe('models', () => {
     const full = await fixture(inlined, { ...off, models: { mode: 'full' } })
     const larger = await full.build({ base: './' })
     expect(larger.files.filter((name) => name.includes('basis'))).toEqual([])
-    expect(await decodersOf(larger, 'level.glb')).toEqual([])
-    expect(full.messages.join('\n')).toContain('a worker inside of another script cannot load')
+    expect(await decodersOf(larger, 'level.glb')).toEqual(['Meshopt'])
+    expect(full.messages.join('\n')).toMatch(
+      /game\.js cannot use the decoder for KTX2, .*level\.glb.*robot\.glb/,
+    )
     const babylon = await fixture(
       {
         ...inlined,
@@ -531,7 +510,7 @@ describe('sizes for a progress bar', () => {
 })
 
 it('works with squeezeWeb()', async () => {
-  const { build, messages } = await fixture(
+  const { build } = await fixture(
     {
       'package.json': packages('three'),
       'main.js': starts,
@@ -557,11 +536,9 @@ it('works with squeezeWeb()', async () => {
     'robot.glb',
     'song.m4a',
   ])
-  expect(await decodersOf(output, /robot-/)).toEqual([])
-  expect(await decodersOf(output, 'level.glb')).toEqual([])
-  expect(messages.join('\n')).toContain(
-    'three.js cannot use a KTX2 decoder in a worker: public/level.glb, robot.glb',
-  )
+  for (const name of [/robot-/, 'level.glb']) {
+    expect((await decodersOf(output, name)).toSorted()).toEqual(['KTX2', 'Meshopt'])
+  }
 
   const safe = await fixture(
     {

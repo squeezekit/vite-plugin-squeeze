@@ -61,7 +61,7 @@ glTF models become smaller and still open without a decoder. `mode: 'small'` mak
 
 ## Files in workers
 
-Models, sounds, videos and sound sprites that the code of a worker imports become smaller too. You add nothing to `worker.plugins`. A model stays as it is when its decoder does not work in a worker, and the build prints a warning. [Which decoders work](https://github.com/squeezekit/vite-plugin-squeeze/blob/main/docs/how-it-works.md#games-in-a-worker)
+Models, sounds, videos and sound sprites that the code of a worker imports become smaller too. You add nothing to `worker.plugins`. The decoders for models work there too. [More about models in workers](https://github.com/squeezekit/vite-plugin-squeeze-3d/blob/main/docs/how-it-works.md#workers)
 
 ## Size of the pages
 

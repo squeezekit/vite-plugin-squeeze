@@ -2,7 +2,6 @@ import path from 'node:path'
 import type { Plugin, PluginOption, ResolvedConfig, Rolldown } from 'vite'
 import type { Engine } from './engines.ts'
 import type { Offline } from './offline.ts'
-import type { Refusal } from './worker-parts.ts'
 
 /** How Vite recognizes imports such as `./game?worker&inline`. */
 const WORKER = /[?&](?:shared)?worker(?:&|$)/
@@ -37,12 +36,6 @@ export interface WorkerNotes {
   offline: Offline | undefined
   /** The folders of atlases and sound sprites. */
   folders: readonly string[]
-  /** Models that stay as they are, with the reasons. */
-  kept: ReadonlyMap<string, readonly Refusal[]>
-  /** Models that got a new file, when the worker has no engine that opens it. */
-  unread: readonly string[]
-  /** Why an engine in the worker cannot open all models. */
-  refusals: readonly Refusal[]
 }
 
 /** What is known about a worker after it was built. */

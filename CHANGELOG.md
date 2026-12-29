@@ -14,7 +14,7 @@ This project follows [Semantic Versioning](https://semver.org).
 - `squeezeGame()` makes KTX2 files smaller that scripts load or that are in `public/`. They keep every pixel, and only get packed better, with Zstandard
 - The report knows how much memory KTX2 files with other formats, several layers or six sides need. Before, it counted each one like a single compressed texture
 - `getSizes()` and `setSizes()` give a progress bar in a worker the sizes of the files
-- Models in `public/` stay as they are when a worker could not open the smaller ones. Before, a game with three.js in a worker could stop with "setMeshoptDecoder must be called"
+- Fixes games that open models in a worker. Before, a game with three.js there could stop with "setMeshoptDecoder must be called"
 - The report counts files of workers once, with the names of the originals, and also lists other servers in their code. With `initial`, it says which workers are not a part of the start
 
 ## 0.3.0
