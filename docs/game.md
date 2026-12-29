@@ -2,7 +2,7 @@
 
 For websites without a game, use [`squeezeWeb()`](https://github.com/squeezekit/vite-plugin-squeeze/blob/main/docs/web.md). All options are optional. Your editor completes them and shows these descriptions. A misspelled option stops the build with a suggestion.
 
-A [progress bar with real numbers](progress-bar.md), [texture atlases](atlas.md) and [games in a worker](how-it-works.md#games-in-a-worker) need no option.
+A [progress bar with real numbers](progress-bar.md), [texture atlases](atlas.md), [sharp text at any size](msdf.md) and [games in a worker](how-it-works.md#games-in-a-worker) need no option.
 
 ## Parts
 
@@ -11,7 +11,7 @@ A [progress bar with real numbers](progress-bar.md), [texture atlases](atlas.md)
 **Type:** `boolean | TextureOptions`\
 **Default:** `{ format: 'webp', maxSize: false, smallScreens: false }`
 
-PNG and JPEG files that scripts load, for example with `Assets.load()`, `TextureLoader` or `new Image()`. `false` leaves them as they are. The options also count for [texture atlases](atlas.md).
+PNG and JPEG files that scripts load, for example with `Assets.load()`, `TextureLoader` or `new Image()`. `false` leaves them as they are. The options also count for [texture atlases](atlas.md). [KTX2 files](how-it-works.md#ktx2-files) keep all of their pixels and only get packed better, so just `include` and `exclude` count for them.
 
 | Option         | Default  | Meaning                                                                                                                                                  |
 | -------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -193,8 +193,8 @@ What to print after a build. `'verbose'` lists every texture, and why some files
 
 They win over the options.
 
-| Variable                      | Value                                                                                                                                |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `SQUEEZEKIT_GAME_DISABLE`     | `1` turns `squeezeGame()` and all of its parts off. Only [atlases](atlas.md) and sound sprites still work, and atlases are PNG files |
-| `SQUEEZEKIT_GAME_CACHE_DIR`   | [`cacheDir`](#cachedir)                                                                                                              |
-| `SQUEEZEKIT_GAME_CONCURRENCY` | [`concurrency`](#concurrency)                                                                                                        |
+| Variable                      | Value                                                                                                                                                            |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SQUEEZEKIT_GAME_DISABLE`     | `1` turns `squeezeGame()` and all of its parts off. Only [atlases](atlas.md), [letters](msdf.md) and sound sprites still work. Atlases and letters are PNG files |
+| `SQUEEZEKIT_GAME_CACHE_DIR`   | [`cacheDir`](#cachedir)                                                                                                                                          |
+| `SQUEEZEKIT_GAME_CONCURRENCY` | [`concurrency`](#concurrency)                                                                                                                                    |

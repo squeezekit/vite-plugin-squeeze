@@ -12,6 +12,8 @@ interface TextureEntry {
   width: number
   height: number
   exact: boolean
+  /** A KTX2 file with the same pixels. */
+  packed?: boolean
   from: { width: number; height: number } | undefined
 }
 
@@ -38,6 +40,17 @@ export interface AtlasEntry {
   missing: ReadonlyMap<string, string>
   /** Images that take so much space that the game should load them alone. */
   large: { name: string; width: number; height: number }[]
+}
+
+/** A font whose letters became a texture. */
+export interface LettersEntry {
+  label: string
+  letters: number
+  bytes: number
+  width: number
+  height: number
+  /** Characters that the font does not have. */
+  missing: string | undefined
 }
 
 /** The sizes for a progress bar. */
@@ -70,6 +83,7 @@ const listed = (list: Loaded[], all: boolean): string[] =>
 export class Report extends Messages {
   readonly #textures = new Map<string, TextureEntry>()
   readonly #atlases = new Map<string, AtlasEntry>()
+  readonly #letters = new Map<string, LettersEntry>()
   #small: SmallScreens | undefined
   #sizes: Sizes | undefined
 
@@ -83,6 +97,11 @@ export class Report extends Messages {
 
   atlas(folder: string, entry: AtlasEntry): void {
     this.#atlases.set(this.relative(folder), entry)
+  }
+
+  /** The same font can be there twice, with other settings. */
+  letters(id: string, entry: LettersEntry): void {
+    this.#letters.set(id, entry)
   }
 
   smallScreens(small: SmallScreens): void {
@@ -152,6 +171,14 @@ export class Report extends Messages {
     return lines
   }
 
+  #letterLines(): string[] {
+    const entries = [...this.#letters].toSorted(([a], [b]) => (a < b ? -1 : 1)).map(([, entry]) => entry)
+    return entries.flatMap(({ label, letters, bytes, width, height, missing }, i) => [
+      `  ${(i === 0 ? 'Letters' : '').padEnd(15)}  ${label}: ${count(letters, 'character')} in ${width}x${height} pixels, ${formatBytes(bytes)}`,
+      ...(missing ? [`    the font has no ${missing}`] : []),
+    ])
+  }
+
   #textureLines(verbose: boolean): string[] {
     const entries = [...this.#textures].toSorted(([a], [b]) => (a < b ? -1 : 1))
     if (entries.length === 0) return []
@@ -167,10 +194,9 @@ export class Report extends Messages {
     if (reduced > 0)
       lines.push(`                   ${count(reduced, 'texture')} got fewer pixels because of "maxSize"`)
     if (!verbose) return lines
-    for (const [file, { before: from, after: to, exact }] of entries) {
-      lines.push(
-        `    ${file}  ${formatBytes(from)} -> ${formatBytes(to)}${exact ? ', exact, because it holds numbers' : ''}`,
-      )
+    for (const [file, { before: from, after: to, exact, packed }] of entries) {
+      const note = exact ? ', exact, because it holds numbers' : packed ? ', the same pixels' : ''
+      lines.push(`    ${file}  ${formatBytes(from)} -> ${formatBytes(to)}${note}`)
     }
     return lines
   }
@@ -183,6 +209,7 @@ export class Report extends Messages {
         [...engines, count(files, 'file'), formatBytes(total)].join(', '),
         ...this.#textureLines(verbose),
         ...this.#atlasLines(verbose),
+        ...this.#letterLines(),
         ...this.#smallLines(verbose),
       ]
       if (this.#sizes && this.#sizes.pages.length > 0) {
@@ -246,6 +273,7 @@ export class Report extends Messages {
     for (const pattern of unmatched) this.warn(`"initial" contains "${pattern}", but no file matches it.`)
     this.#textures.clear()
     this.#atlases.clear()
+    this.#letters.clear()
     this.#small = undefined
     this.#sizes = undefined
     this.clear()

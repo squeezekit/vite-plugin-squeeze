@@ -47,3 +47,106 @@ declare module '*?atlas' {
   const atlas: Atlas
   export default atlas
 }
+
+/** The letters of a font, as a texture for sharp text at any size. It needs `squeezeGame()` in the Vite config. */
+declare module '*?msdf' {
+  /** One letter. All numbers are pixels of the texture. */
+  export interface FontCharacter {
+    /** Its Unicode number. */
+    id: number
+    index: number
+    char: string
+    /** Where it is on the page. */
+    x: number
+    y: number
+    width: number
+    height: number
+    /** Where it starts, seen from the place of the letter in the line. */
+    xoffset: number
+    /** Where it starts, seen from the top of the line. */
+    yoffset: number
+    /** How far away the next letter is. */
+    xadvance: number
+    page: number
+    chnl: number
+  }
+
+  /** A font in the JSON format of `msdf-bmfont-xml`, which many libraries read. */
+  export interface TextFont {
+    /** The URL of the texture. There is always one page. */
+    pages: [string]
+    info: {
+      /** The name of the file. */
+      face: string
+      /** The size of the letters on the page. */
+      size: number
+      bold: number
+      italic: number
+      charset: string[]
+      unicode: number
+      stretchH: number
+      smooth: number
+      aa: number
+      padding: [number, number, number, number]
+      spacing: [number, number]
+      outline: number
+    }
+    common: {
+      /** From one line to the next one. */
+      lineHeight: number
+      /** From the top of a line to the line on which letters stand. */
+      base: number
+      scaleW: number
+      scaleH: number
+      pages: number
+      packed: number
+      alphaChnl: number
+      redChnl: number
+      greenChnl: number
+      blueChnl: number
+    }
+    distanceField: { fieldType: 'msdf'; distanceRange: number }
+    chars: FontCharacter[]
+    /** Pairs of letters with another space between them, such as `AV`. */
+    kernings: { first: number; second: number; amount: number }[]
+    /** The same for PixiJS: `data` for `new BitmapFont()`, and `texture` for `Assets.load()`. */
+    readonly pixi: {
+      data: {
+        fontFamily: string
+        fontSize: number
+        lineHeight: number
+        baseLineOffset: number
+        pages: { id: number; file: string }[]
+        chars: Record<
+          string,
+          {
+            id: number
+            letter: string
+            page: number
+            x: number
+            y: number
+            width: number
+            height: number
+            xOffset: number
+            yOffset: number
+            xAdvance: number
+            kerning: Record<string, number>
+          }
+        >
+        distanceField: { type: 'msdf'; range: number }
+      }
+      texture: { resolution: number; scaleMode: 'linear'; autoGenerateMipmaps: boolean }
+    }
+    /** The same for PlayCanvas, as `data` of a font asset. */
+    readonly playcanvas: Record<string, unknown>
+  }
+
+  const font: TextFont
+  export default font
+}
+
+/** With settings, such as `./inter.ttf?size=64&msdf`. */
+declare module '*&msdf' {
+  export type { FontCharacter, TextFont } from 'any-font?msdf'
+  export { default } from 'any-font?msdf'
+}

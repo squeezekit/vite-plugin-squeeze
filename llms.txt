@@ -11,14 +11,16 @@ Important details:
 - Videos and sounds need ffmpeg, which the user installs. Without it, they stay as they are.
 - Only `squeezeGame()` changes textures that scripts load, and puts the decoders of an engine into the build.
 - Textures that contain numbers, such as normal maps and masks, stay exactly the same. `textures.data` adds more of them.
+- KTX2 files that scripts load, or that are in `public/`, keep every pixel and only get packed better with Zstandard. Files that the code of the game reads itself, without an engine, belong into `exclude` of `textures`.
 - `textures: { smallScreens: true }` in `squeezeGame()` adds `hero@1x.png` for `hero@2x.png` in `public/`, and the same for sprite sheets. The game has to ask for them, for example with `Assets.load('hero@{1,2}x.png')` in PixiJS. `vite dev` does not have these files.
 - With `squeezeGame()`, `import tiles from './sprites/tiles?atlas'` puts all images of a folder into one texture, or a few. It returns `{ pages, textures }`. For PixiJS, use `new Spritesheet(await Assets.load(page.image), page)` for each of `tiles.pages`. For Phaser, use `load.multiatlas('tiles', tiles)`. The name of a sprite is its path in the folder with the extension, such as `walk/01.png`. The types are in `@squeezekit/vite-plugin-squeeze/client`.
+- With `squeezeGame()`, `import inter from './inter.ttf?msdf'` creates an MSDF font, for text that is sharp at any size. It works with TTF, OTF and WOFF2 files. The import is an object in the JSON format of `msdf-bmfont-xml`, with the URL of the texture in `inter.pages[0]`. PixiJS needs `inter.pixi`, PlayCanvas needs `inter.playcanvas`, and three.js needs the package `three-msdf-text-utils`. Phaser, Excalibur and KAPLAY cannot draw it. Settings come before `msdf`: `./inter.ttf?weight=700&characters=latin,greek&size=64&msdf`. The default has the letters of Turkish and the other European languages with a Latin alphabet. Files of Fontsource only have a part of them, so use the complete font. The code for each engine is in [docs/msdf.md](docs/msdf.md).
 - `import { createProgress, sizeOf } from '@squeezekit/vite-plugin-squeeze/progress'` is code for the game itself, and not for the Vite config. It knows how many bytes each file has after a build with `squeezeGame()`. `createProgress(files, onChange)` returns `loaded(file, bytes)` and `done(file)` for the events of a loader. In PixiJS, pass `progressSize: sizeOf(src)` to `Assets.load()`. In `vite dev`, `sizeOf()` returns `undefined`, and the bar counts files.
 - Files that the code of a worker imports become smaller too, for games that draw with `OffscreenCanvas`. Do not add anything to `worker.plugins`. The page has to send `devicePixelRatio` and `getSizes()` to the worker, when the game uses `@2x` atlases with `smallScreens`, or a progress bar. The worker runs `Object.assign(self, { devicePixelRatio })` and `setSizes(sizes)` with them. In workers, three.js cannot open KTX2 and Babylon.js cannot open Meshopt, so such models stay as they are, with a warning.
 - `squeezeWeb({ budget: '1 MB' })` warns when a page downloads more, and `{ scripts: '200 kB', onExceed: 'fail' }` has limits for each kind of file. Images that scripts show are not counted.
 - In `squeezeGame()`, `budget: 'crazygames'` or `'poki'` checks the rules of these portals, and `initial` says what the game loads before it starts.
 - `import effects from './effects?sprite'` puts all sounds of a folder into one file, with the places for Howler, Phaser and Web Audio. It works with `squeezeGame()` and `squeezeWeb()`, also with `audio: false`.
-- `vite dev` uses the original files, and only creates atlases and sound sprites.
+- `vite dev` uses the original files, and only creates atlases, MSDF fonts and sound sprites.
 - Settings go into the options, or into `SQUEEZEKIT_WEB_*` and `SQUEEZEKIT_GAME_*` environment variables. There are no command line flags.
 - The license is BUSL-1.1, not an open source license. It is free for people and companies with up to US $500,000 a year and up to 50 people. Larger companies need the [bundle license](https://github.com/squeezekit/vite-plugin-squeeze-images/blob/main/docs/license.md), from US $99 a month. It covers all SqueezeKit packages.
 
@@ -27,6 +29,7 @@ Important details:
 - [Options of squeezeWeb()](docs/web.md): every option with type, default and example, and the environment variables
 - [Options of squeezeGame()](docs/game.md): the same for games
 - [Texture atlases](docs/atlas.md): many small images in one texture, with examples for PixiJS, Phaser and three.js, and when it helps
+- [Sharp text at any size](docs/msdf.md): MSDF fonts from normal ones, with examples for PixiJS, three.js, Babylon.js and PlayCanvas, all settings, and missing characters
 - [A progress bar with real numbers](docs/progress-bar.md): examples for three.js, PixiJS, Babylon.js, PlayCanvas and other loaders
 - [How squeezeGame() works](docs/how-it-works.md): the build steps, games in a worker, and what to know about browsers and limits
 

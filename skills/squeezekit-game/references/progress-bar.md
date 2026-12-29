@@ -60,7 +60,7 @@ await Assets.load([...files, ui], (share) => {
 })
 ```
 
-For a [texture atlas](atlas.md), use the URL of each page: `sizeOf(page.image)`.
+For a [texture atlas](atlas.md), use the URL of each page: `sizeOf(page.image)`. For the [letters of a font](msdf.md), it is `sizeOf(inter.pages[0])`.
 
 The bar moves each time a file is done, because PixiJS does not report parts of a file.
 

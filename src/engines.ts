@@ -19,7 +19,26 @@ export interface Engine {
   loader: RegExp | undefined
   /** The decoders of `squeeze3D()` that also work in a worker. */
   inWorkers: readonly Decoder[]
+  /**
+   * What it opens in KTX2 files, also with Zstandard: 0 is Basis Universal, and the others are formats of
+   * Vulkan.
+   */
+  ktx2: readonly number[]
 }
+
+/** RGBA with 8 bits, for numbers and for colors. */
+const RGBA8 = [37, 43]
+/** What the `KTX2Loader` of three.js calls `FORMAT_MAP`. */
+const THREE_FORMATS = [
+  // One, two and four channels, and those with more bits
+  [9, 15, 16, 22, 37, 43, 76, 83, 91, 97, 100, 103, 109, 122, 123],
+  // BC1 to BC7
+  [131, 132, 133, 134, 137, 138, 139, 140, 141, 142, 145, 146],
+  // ETC2, EAC and PVRTC
+  [148, 152, 153, 154, 155, 156, 1000054000, 1000054001, 1000054004, 1000054005],
+  // ASTC
+  [157, 158, 165, 166, 1000066000, 1000066004],
+].flat()
 
 export const ENGINES: Record<EngineName, Engine> = {
   three: {
@@ -32,6 +51,7 @@ export const ENGINES: Record<EngineName, Engine> = {
     loader: /[\\/]GLTFLoader\.js$/,
     // Its loader for KTX2 is only connected in a page, because it needs an element there.
     inWorkers: ['Meshopt'],
+    ktx2: [0, ...THREE_FORMATS],
   },
   babylon: {
     name: 'babylon',
@@ -43,6 +63,7 @@ export const ENGINES: Record<EngineName, Engine> = {
     loader: /[\\/]node_modules[\\/](?:@babylonjs[\\/]|babylonjs-)loaders[\\/]/,
     // It loads the one for Meshopt with `importScripts()`, which most workers do not allow.
     inWorkers: ['KTX2'],
+    ktx2: [0, ...RGBA8],
   },
   playcanvas: {
     name: 'playcanvas',
@@ -53,6 +74,7 @@ export const ENGINES: Record<EngineName, Engine> = {
     models: true,
     loader: /[\\/]node_modules[\\/]playcanvas[\\/]/,
     inWorkers: ['Meshopt', 'KTX2'],
+    ktx2: [0],
   },
   pixi: {
     name: 'pixi',
@@ -63,6 +85,7 @@ export const ENGINES: Record<EngineName, Engine> = {
     models: false,
     loader: undefined,
     inWorkers: [],
+    ktx2: [0, ...RGBA8],
   },
   pixi3d: {
     name: 'pixi3d',
@@ -73,6 +96,7 @@ export const ENGINES: Record<EngineName, Engine> = {
     models: true,
     loader: /[\\/]node_modules[\\/]@pixi[\\/]3d[\\/]/,
     inWorkers: ['Meshopt', 'KTX2'],
+    ktx2: [0, ...RGBA8],
   },
 }
 

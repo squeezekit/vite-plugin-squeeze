@@ -6,6 +6,7 @@ import {
   fail,
   isInlined,
   originOf,
+  publicFiles,
   resolveReplaced,
   transformReplaced,
   type AssetReplacer,
@@ -16,7 +17,10 @@ import { checkBudget } from './budget.ts'
 import { ENGINES, describeEngine, detectEngines, importedEngines, type Engine } from './engines.ts'
 import { measureBuild, outputFiles } from './measure.ts'
 import { MAY_LOAD, createOffline, leftOutDecoders, otherServers, scriptsIn, type Offline } from './offline.ts'
+import { KTX2 } from './ktx2.ts'
+import { FONT_FILE } from './letters.ts'
 import { decodersFor, neededDecoders, type Decoder } from './needs.ts'
+import { createTextFonts, msdfPlugin, type TextFonts } from './msdf.ts'
 import { optionError, resolveGame, type GameOptions } from './options.ts'
 import { NAME, TOPICS, createParts, onlySprites } from './parts.ts'
 import { publicTextures } from './public.ts'
@@ -35,10 +39,16 @@ import { createTextures, type Textures } from './textures.ts'
 import { keepPublicModels, modelWarnings, supportWorkers, type Refusal } from './worker-parts.ts'
 import { inWorker, type Workers } from './workers.ts'
 
-const TEXTURE = /\.(?:png|jpe?g|webp|avif)$/i
-const TEXTURE_ID = /\.(?:png|jpe?g|webp|avif)(?:$|\?)/i
+/** Images, which can become smaller and get another format. */
+const IMAGE = /\.(?:png|jpe?g|webp|avif)$/i
+/** Everything that scripts load as a texture. */
+const TEXTURE = /\.(?:png|jpe?g|webp|avif|ktx2)$/i
+const TEXTURE_ID = /\.(?:png|jpe?g|webp|avif|ktx2)(?:$|\?)/i
 /** Pages and stylesheets belong to `squeezeImages()`. */
 const NOT_A_SCRIPT = /\.(?:html?|css|scss|sass|less|styl|stylus|pcss|postcss|sss)(?:$|\?)|[?&]type=style\b/
+
+/** PlayCanvas can only draw letters from square places. */
+const needsSquares = (engines: readonly Engine[]): boolean => engines.includes(ENGINES.playcanvas)
 
 /** The decoders that the originals of all files in the output need. */
 async function decodersInUse(
@@ -90,6 +100,7 @@ export function squeezeGame(options: GameOptions = {}): PluginOption[] {
   const resolved = resolveGame(options)
 
   let atlases: Atlases
+  let textFonts: TextFonts
   let config: ResolvedConfig
   let report: Report
   let engines: Engine[]
@@ -110,6 +121,9 @@ export function squeezeGame(options: GameOptions = {}): PluginOption[] {
     return { cache: new Cache({ dir: own, concurrency: resolved.concurrency }), dir }
   }
 
+  const chosenEngines = (): Engine[] =>
+    resolved.engine?.map((name) => ENGINES[name]) ?? detectEngines(config.root)
+
   const atlas = atlasPlugin(
     `${NAME}:game-atlas`,
     () => atlases,
@@ -117,7 +131,7 @@ export function squeezeGame(options: GameOptions = {}): PluginOption[] {
       // In a build, textures and atlases start together.
       if (final.command === 'build' && !resolved.disabled) return
       config = final
-      atlases = createAtlases({
+      const tools = {
         config,
         cache: openCache().cache,
         options: resolved.textures,
@@ -125,10 +139,13 @@ export function squeezeGame(options: GameOptions = {}): PluginOption[] {
         dev: final.command === 'serve',
         report: new Report(config.root, config.logger, false),
         onError: resolved.onError,
-      })
+      }
+      atlases = createAtlases(tools)
+      textFonts = createTextFonts({ ...tools, square: needsSquares(chosenEngines()) })
     },
   )
-  // The code of the game does not work without its atlases.
+  const letters = msdfPlugin(`${NAME}:game-msdf`, () => textFonts)
+  // The code of the game does not work without its atlases and letters.
   if (resolved.disabled) {
     const sprites = onlySprites(resolved)
     const { plugin } = supportWorkers({
@@ -136,9 +153,11 @@ export function squeezeGame(options: GameOptions = {}): PluginOption[] {
       parts: { images: [], fonts: [], models: [], audio: [sprites], video: [] },
       models: false,
       config: () => config,
-      create: () => ({ plugins: [atlasHelperForWorkers(`${NAME}:game-atlas-helper`), ...inWorker([atlas])] }),
+      create: () => ({
+        plugins: [atlasHelperForWorkers(`${NAME}:game-atlas-helper`), ...inWorker([atlas, letters])],
+      }),
     })
-    return [plugin, atlas, sprites]
+    return [plugin, atlas, letters, sprites]
   }
 
   let needed: () => Promise<Set<Decoder>>
@@ -165,17 +184,12 @@ export function squeezeGame(options: GameOptions = {}): PluginOption[] {
           ...(chosen ? [path.resolve(root, chosen)] : []),
           dir ? path.join(dir, TOPICS.images) : defaultCacheDir(config, TOPICS.images),
         ],
+        ktx2: engines.flatMap((engine) => engine.ktx2),
       })
     }
-    atlases = createAtlases({
-      config,
-      cache,
-      options: resolved.textures,
-      textures,
-      dev: false,
-      report,
-      onError,
-    })
+    const tools = { config, cache, options: resolved.textures, textures, dev: false, report, onError }
+    atlases = createAtlases(tools)
+    textFonts = createTextFonts({ ...tools, square: needsSquares(engines) })
   }
 
   const replacer = (hook: Rolldown.PluginContext): AssetReplacer => ({
@@ -196,7 +210,7 @@ export function squeezeGame(options: GameOptions = {}): PluginOption[] {
     enforce: 'pre',
     configResolved(final) {
       config = final
-      engines = resolved.engine?.map((name) => ENGINES[name]) ?? detectEngines(final.root)
+      engines = chosenEngines()
       const blind = engines.find(({ avif }) => !avif)
       if (blind && resolved.textures && resolved.textures.format === 'avif') {
         throw optionError(`${blind.title} cannot load AVIF textures. Set "format" of "textures" to "webp".`)
@@ -218,7 +232,7 @@ export function squeezeGame(options: GameOptions = {}): PluginOption[] {
     transform: {
       filter: {
         id: { exclude: /[?&](?:raw|url)\b/ },
-        code: /new\s+URL[\s\S]*\.(?:png|jpe?g|webp|avif)\b/i,
+        code: /new\s+URL[\s\S]*\.(?:png|jpe?g|webp|avif|ktx2)\b/i,
       },
       handler(code, id) {
         return textures ? transformReplaced(this, code, id, replacer(this)) : undefined
@@ -249,7 +263,11 @@ export function squeezeGame(options: GameOptions = {}): PluginOption[] {
       files
         .filter((file) => TEXTURE.test(file))
         .map(async (file) => {
+          const request = textFonts.requestOf(file)
+          if (request) return void (await textFonts.load(request))
           const original = originOf(file) ?? file
+          // Another `squeezeGame()` in the same config has drawn these letters.
+          if (FONT_FILE.test(original)) return
           const entry = await stat(original).catch(() => undefined)
           await (entry?.isDirectory() ? atlases.load(original) : textures?.squeeze(original))
         }),
@@ -270,16 +288,18 @@ export function squeezeGame(options: GameOptions = {}): PluginOption[] {
       for (const [name, large] of smallPages(bundle, config.root, atlases.small, workers))
         small.set(name, large)
       if (!copyPublicDir) return
-      const files = await publicTextures(config, bundle, TEXTURE)
+      const files = await publicTextures(config, bundle, IMAGE)
+      // Nothing changes for whoever reads a KTX2 file, so a page or a model can use it too.
+      const packed = await publicFiles(config, KTX2)
       await Promise.all(
-        files.map(async ({ file, name }) => {
+        [...files, ...packed].map(async ({ file, name }) => {
           const texture = await replacer(this).replace(file)
           // Browsers look at the content of an image and not at its name.
           if (texture) this.emitFile({ type: 'asset', fileName: name, source: await readFile(texture) })
         }),
       )
       if (!resolved.textures || !resolved.textures.smallScreens) return
-      const request = { config, bundle, pattern: TEXTURE, images: files, textures }
+      const request = { config, bundle, pattern: IMAGE, images: files, textures }
       const { files: added, missing } = await createSmallFiles(request)
       for (const { name, large, source } of added) {
         this.emitFile({ type: 'asset', fileName: name, source })
@@ -322,7 +342,7 @@ export function squeezeGame(options: GameOptions = {}): PluginOption[] {
             initial: resolved.initial,
             small,
             mipmaps: used.length === 0 || used.some(({ mipmaps }) => mipmaps),
-            facts: (file) => textures?.facts(file) ?? atlases.facts(file),
+            facts: (file) => textures?.facts(file) ?? atlases.facts(file) ?? textFonts.facts(file),
           }),
           servers: otherServers(root, bundle, scripts, builds),
           leftOut,
@@ -414,7 +434,7 @@ export function squeezeGame(options: GameOptions = {}): PluginOption[] {
       return {
         plugins: [
           atlasHelperForWorkers(`${NAME}:game-atlas-helper`),
-          ...inWorker([atlas, main]),
+          ...inWorker([atlas, letters, main]),
           loadLocally(offlineThere),
         ],
         offline: offlineThere,
@@ -422,5 +442,18 @@ export function squeezeGame(options: GameOptions = {}): PluginOption[] {
     },
   })
   const { images, fonts, models, audio, video } = parts
-  return [plugin, atlas, main, local, ...images, ...fonts, ...models, ...audio, ...video, output, sizes]
+  return [
+    plugin,
+    atlas,
+    letters,
+    main,
+    local,
+    ...images,
+    ...fonts,
+    ...models,
+    ...audio,
+    ...video,
+    output,
+    sizes,
+  ]
 }

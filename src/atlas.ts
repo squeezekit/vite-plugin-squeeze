@@ -26,7 +26,7 @@ import type { Textures } from './textures.ts'
 const VERSION = 1
 
 /** Practically all phones can load textures of this size. */
-const LONGEST = 4096
+export const LONGEST = 4096
 
 /** A sprite with this many pixels needs 4 MB of graphics memory. */
 const LARGE = 1024 * 1024

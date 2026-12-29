@@ -31,16 +31,17 @@ Start without options. The defaults suit most projects.
 
 ## Choose settings
 
-| Goal                                               | Setting                                           |
-| -------------------------------------------------- | ------------------------------------------------- |
-| Letters of some languages always in the first file | `fonts: { languages: ['tr', 'en'] }`              |
-| One file for each font                             | `fonts: { characters: 'all' }`                    |
-| Only WebP images                                   | `images: { formats: ['webp'] }`                   |
-| Smaller models, with a decoder                     | `models: { mode: 'small' }`                       |
-| Leave one kind of file alone                       | `video: false`, and the same for the others       |
-| A warning when a page is too large                 | `budget: '1 MB'`                                  |
-| Stop the build when scripts are too large          | `budget: { scripts: '200 kB', onExceed: 'fail' }` |
-| See every file in the report                       | `report: 'verbose'`                               |
+| Goal                                               | Setting                                                     |
+| -------------------------------------------------- | ----------------------------------------------------------- |
+| Letters of some languages always in the first file | `fonts: { languages: ['tr', 'en'] }`                        |
+| One file for each font                             | `fonts: { characters: 'all' }`                              |
+| Only WebP images                                   | `images: { formats: ['webp'] }`                             |
+| Smaller models, with a decoder                     | `models: { mode: 'small' }`                                 |
+| Several qualities for a film (HLS)                 | `video: { videos: { '**/film.mp4': { streaming: true } } }` |
+| Leave one kind of file alone                       | `video: false`, and the same for the others                 |
+| A warning when a page is too large                 | `budget: '1 MB'`                                            |
+| Stop the build when scripts are too large          | `budget: { scripts: '200 kB', onExceed: 'fail' }`           |
+| See every file in the report                       | `report: 'verbose'`                                         |
 
 Read [references/web.md](references/web.md) for every option, its type and default, and the environment variables. Do not guess option names: a wrong one stops the build.
 

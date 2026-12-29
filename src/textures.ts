@@ -21,6 +21,7 @@ import {
 import { createFilter, type ResolvedConfig } from 'vite'
 import { Skip, halfOf, halve } from './half.ts'
 import { isData } from './kind.ts'
+import { KTX2, KTX2_TOOLS, KTX2_VERSION, shrinkKtx2, sizeOfKtx2 } from './ktx2.ts'
 import type { ResolvedTextures } from './options.ts'
 import { NAME } from './parts.ts'
 import { unusualPng } from './png.ts'
@@ -88,6 +89,8 @@ export interface TextureTools {
   onError: 'fail' | 'warn'
   /** Folders with files of other plugins. */
   foreign: string[]
+  /** The formats of KTX2 files that an engine of the project opens, also with Zstandard. */
+  ktx2: readonly number[]
 }
 
 /** What `create` has to know about a file. */
@@ -154,7 +157,7 @@ async function decide(
 
 /** Makes the textures smaller that scripts load. */
 export function createTextures(tools: TextureTools): Textures {
-  const { config, cache, options, report, onError, foreign } = tools
+  const { config, cache, options, report, onError, foreign, ktx2 } = tools
   const resolve = { resolve: config.root }
   const accepts = createFilter(options.include, options.exclude, resolve)
   const chosenData = options.data === null ? () => false : createFilter(options.data, null, resolve)
@@ -213,6 +216,35 @@ export function createTextures(tools: TextureTools): Textures {
     return variant.file
   }
 
+  /** The size of such a texture in memory depends on more than its pixels, so `facts` does not know it. */
+  const runKtx2 = async (file: string): Promise<string | undefined> => {
+    if (!accepts(file)) return undefined
+    const input = await readFile(file)
+    const formats = [...new Set(ktx2)].toSorted((a, b) => a - b)
+    const key = digest(input, path.basename(file), fingerprint([KTX2_VERSION, KTX2_TOOLS, formats]))
+    const name = `${safeStem(file, 'texture')}.ktx2`
+    let about = await cache.find(key, 'about.json')
+    const cached = Boolean(about)
+    if (!about) {
+      const reason = await cache
+        .store(key, name, () => shrinkKtx2(input, formats))
+        .then(() => undefined)
+        .catch((error: unknown) => (error instanceof Skip ? error.message : Promise.reject(error)))
+      about = await cache.store(key, 'about.json', async () => Buffer.from(JSON.stringify({ reason })))
+    }
+    const { reason } = JSON.parse(await readFile(about.file, 'utf8')) as Pick<Decision, 'reason'>
+    const variant = reason === undefined ? await cache.find(key, name) : undefined
+    if (!variant) {
+      if (reason) report.skipped(report.relative(file), '', reason)
+      return undefined
+    }
+    setOrigin(variant.file, file)
+    report.variant(variant.file, cached)
+    const sizes = { ...sizeOfKtx2(input), before: input.length, after: variant.bytes }
+    report.texture(file, { ...sizes, exact: false, packed: true, from: undefined })
+    return variant.file
+  }
+
   const runHalf = async (file: string): Promise<Half | undefined> => {
     if (!accepts(file)) return undefined
     const { decision, variant } = await create(file, await readFile(file), { half: true })
@@ -245,7 +277,8 @@ export function createTextures(tools: TextureTools): Textures {
       if (originOf(file) || foreign.some((folder) => inside(folder, file))) return Promise.resolve(undefined)
       let result = results.get(file)
       if (!result) {
-        result = run(file).catch((error: unknown) => explain(file, error))
+        const task = KTX2.test(file) ? runKtx2(file) : run(file)
+        result = task.catch((error: unknown) => explain(file, error))
         results.set(file, result)
       }
       return result

@@ -23,7 +23,7 @@ Images that a script reads with `new Image()` or a canvas stay as they are, beca
 **Type:** `boolean | ImageOptions`\
 **Default:** `{}`
 
-Images in HTML, React, Vue, Svelte, Markdown and CSS become AVIF and WebP in several sizes, and icon links are completed. These are the [options of `squeezeImages()`](https://github.com/squeezekit/vite-plugin-squeeze-images/blob/main/docs/options.md).
+Images in HTML, React, Vue, Svelte, Markdown and CSS become AVIF and WebP in several sizes, and icon links are completed, also in components. This also works with SvelteKit, React Router and Nuxt. These are the [options of `squeezeImages()`](https://github.com/squeezekit/vite-plugin-squeeze-images/blob/main/docs/options.md).
 
 ### `fonts`
 
@@ -38,6 +38,8 @@ The characters that your site needs are in a first, small file. Browsers load th
 **Default:** `{}`
 
 Videos become AV1 and H.264, with a poster and a smaller version for phones. This needs [ffmpeg](https://ffmpeg.org), which you install yourself. Without it, the build still works, and videos stay as they are. These are the [options of `squeezeVideo()`](https://github.com/squeezekit/vite-plugin-squeeze-video/blob/main/docs/options.md).
+
+For films, `video: { videos: { '**/film.mp4': { streaming: true } } }` lets browsers change between several qualities while they play. [When this helps](https://github.com/squeezekit/vite-plugin-squeeze-video/blob/main/docs/how-it-works.md#long-videos)
 
 The first build with videos takes long. Keep `node_modules/.cache/squeezekit` between builds on your build server.
 

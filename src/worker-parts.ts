@@ -4,6 +4,7 @@ import { importPath, isInlined, originOf, publicFiles, textOf, transformReplaced
 import type { ModelOptions } from '@squeezekit/vite-plugin-squeeze-3d'
 import type { Plugin, PluginOption, ResolvedConfig, Rolldown } from 'vite'
 import { ENGINES, detectEngines, enginesWithLoader, importedEngines, type Engine } from './engines.ts'
+import { FONT_FILE } from './letters.ts'
 import { decodersFor, decodersIn, type Decoder } from './needs.ts'
 import type { Offline } from './offline.ts'
 import type { EngineName } from './options.ts'
@@ -185,12 +186,12 @@ export function supportWorkers(request: WorkerRequest): { plugin: Plugin; worker
             unread: readers.length > 0 ? [] : [...changed],
             refusals: readers.length > 0 ? refusalsOf(readers) : [],
           })
-          const folder = build.isHomeless && [...facts.originals.values()].flat().map(originOf).find(isFolder)
-          if (folder) {
+          const needed = build.isHomeless && [...facts.originals.values()].flat().find(isPage)
+          if (needed) {
             this.error(
               `${build.input} is a part of another script, because its import ends with "?worker&inline". So it ` +
-                `cannot load files, and it needs one for ${folder}. Import this folder in the page, or start the ` +
-                "worker with new Worker(new URL('…', import.meta.url)).",
+                `cannot load files, and it needs one for ${originOf(needed)}. Import this in the page, or start ` +
+                "the worker with new Worker(new URL('…', import.meta.url)).",
             )
           }
           workers.add(facts)
@@ -213,8 +214,12 @@ const rebuildWorkers = (workers: Workers): NonNullable<Plugin['watchChange']> =>
     for (const input of workers.usersOf(file)) void tell?.call(this, input, change)
   }
 
-const isFolder = (file: string | undefined): file is string =>
-  file !== undefined && (statSync(file, { throwIfNoEntry: false })?.isDirectory() ?? false)
+/** Whether a file holds all images or sounds of a folder, or the letters of a font. */
+function isPage(file: string): boolean {
+  const origin = originOf(file)
+  if (origin === undefined) return false
+  return FONT_FILE.test(origin) || (statSync(origin, { throwIfNoEntry: false })?.isDirectory() ?? false)
+}
 
 /** The description of a model in the output. */
 function descriptionOf({ fileName, source }: Rolldown.OutputAsset): string {

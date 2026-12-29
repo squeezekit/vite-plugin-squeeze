@@ -89,7 +89,8 @@ export interface GameOptions extends CommonOptions {
   engine?: EngineName | EngineName[]
   /**
    * PNG and JPEG files that scripts load, for example with `Assets.load()`, `TextureLoader` or
-   * `new Image()`. `false` leaves them as they are.
+   * `new Image()`. KTX2 files keep all of their pixels and get packed better. `false` leaves them all
+   * as they are.
    */
   textures?: boolean | TextureOptions
   /**

@@ -25,14 +25,18 @@ Run `npm run check` and `npm test` before you say that something is done. After 
 | `src/web.ts`          | `squeezeWeb()` and its options                                                             |
 | `src/weight.ts`       | What a visitor downloads when a page of a website opens                                    |
 | `src/pages.ts`        | The report about pages, and their budget                                                   |
-| `src/game.ts`         | `squeezeGame()`. Returns six Vite plugins, and those of the other packages                 |
+| `src/game.ts`         | `squeezeGame()`. Returns seven Vite plugins, and those of the other packages               |
 | `src/options.ts`      | Options of `squeezeGame()` with their editor documentation, defaults, checks, portals      |
 | `src/engines.ts`      | What is known about each engine, and how a project shows which one it uses                 |
 | `src/textures.ts`     | Makes the textures smaller that scripts load                                               |
+| `src/ktx2.ts`         | Packs KTX2 files again with Zstandard, and measures them                                   |
 | `src/atlas.ts`        | `import tiles from './tiles?atlas'`: the plugin, the pages in the cache, and the code      |
 | `src/sprites.ts`      | Reads the images of an atlas, cuts off transparent edges, and draws the pages              |
 | `src/pack.ts`         | Finds a place for each rectangle on as few pages as possible                               |
-| `client.d.ts`         | Types for `?atlas`, published as it is                                                     |
+| `src/msdf.ts`         | `import inter from './inter.ttf?msdf'`: the plugin, the settings, the texture and the code |
+| `src/letters.ts`      | Reads the outlines, widths and kerning of a font, and the names for `characters`           |
+| `src/field.ts`        | Joins the parts of a letter, and draws it as a distance field with three channels          |
+| `client.d.ts`         | Types for `?atlas` and `?msdf`, published as it is                                         |
 | `src/half.ts`         | Halves the width and height of a texture, for small screens                                |
 | `src/small.ts`        | Decides which files in `public/` with `@2x` get one with `@1x`                             |
 | `src/sheets.ts`       | Reads sprite sheets, and halves their numbers                                              |
@@ -73,7 +77,7 @@ Run `npm run check` and `npm test` before you say that something is done. After 
 - Vite builds each worker alone, before the page is written. A plugin with state would count there twice, so workers get objects of `inWorker()`. They have the hooks of the plugins in the page, and only those that change code.
 - `squeezeImages()` and `squeezeFonts()` must not run in workers. They leave marks in CSS and only replace them in `generateBundle`.
 - In the bundle of the page, files of workers have no names and no originals. `workers.originalsOf()` knows them. Only use `originalFileNames` for files that cannot come from a worker.
-- A worker with `?worker&inline` has no address. A URL of the build throws an error before its first line runs. That is why it gets no decoders, and an error for an atlas.
+- A worker with `?worker&inline` has no address. A URL of the build throws an error before its first line runs. That is why it gets no decoders, and an error for an atlas or a font.
 - `inWorkers` in `src/engines.ts` says which decoders of `squeeze3D()` work in a worker. Try it in a browser before you change it, with `worker.format` as `iife` and `es`.
 - The code of an atlas for workers reads `devicePixelRatio` when the game uses the atlas, and not at the import. The one for the page must stay the same, or all games get new file names.
 - With `vite build --watch`, Vite does not build a worker again for a new file in a folder. `rebuildWorkers()` tells `vite:worker` about it. It also keeps the old result of a worker that did not change, but the report starts from the beginning, so `askAgain()` collects its textures.
@@ -86,6 +90,9 @@ Run `npm run check` and `npm test` before you say that something is done. After 
 - Texture sizes in 2D engines come from the file. That is why `maxSize` is off.
 - PixiJS can load `@pixi/3d`, and both are found then.
 - PixiJS divides all numbers of a sprite sheet by `meta.scale`, but not `borders`. They are the same in the `@1x` and the `@2x` file. TexturePacker can write 1 as the `scale` of the `@2x` file, so it is halved and never set to 1.
+- KTX2 files are only packed again, never encoded again. They already lost details. A file gets Zstandard only when `ktx2` in `src/engines.ts` has its format. Try each engine in a browser before you add one there, because an engine that opens a format without Zstandard could fail with it.
+- PlayCanvas only opens KTX2 files whose metadata comes right after the description, and never one without metadata. `write()` in `src/ktx2.ts` takes care of that.
+- Zstandard comes with Node.js, so its version is a part of the cache keys. Raise `KTX2_VERSION` when `src/ktx2.ts` gives other files.
 - `encodeTexture()` cannot halve a sprite sheet. sharp looks at up to six pixels on each side, and those are other sprites. It also mixes in the black of transparent pixels. That is why `src/half.ts` does it.
 - Players load `hero@1x.png` or `hero@2x.png`. `src/measure.ts` counts the small one as the large one for the start.
 - The settings of `smallScreens` are not a part of the cache keys of other textures.
@@ -103,7 +110,15 @@ Run `npm run check` and `npm test` before you say that something is done. After 
 - Trimmed parts start at even numbers. Otherwise, the page for small screens would have half pixels.
 - The name of a sprite says nothing about its kind. `arm.png` in an atlas is a picture, so only `textures.data` or the name of the whole folder make a page exact.
 - The game downloads the lists of sprites. That is why the script has short lists, and `createAtlas` in `src/atlas.ts` makes the long format from them.
-- The atlas plugin has no `apply`. It also works in dev and with `SQUEEZEKIT_GAME_DISABLE`, because the code of a game does not run without its import.
+- The plugins for `?atlas` and `?msdf` have no `apply`. They also work in dev and with `SQUEEZEKIT_GAME_DISABLE`, because the code of a game does not run without its import.
+- The texture of a font always goes through `textures.page(…, true)`. A loss, or another size, would move the outlines. `test/msdf.test.ts` compares each pixel.
+- `src/field.ts` is our own code for the idea of the thesis of Viktor Chlumský. Do not copy anything from `msdfgen` or its ports.
+- A pixel of a distance field is only wrong when the outline moves. The three channels are very different next to a corner, and this is right. `check()` compares the drawn letter with the real one.
+- PixiJS rounds the space between letters to whole numbers, so `inter.pixi` counts in units that are eight times smaller. It also puts letters into the middle of the line. PlayCanvas counts in a size of 32, and needs a square place for each letter.
+- `setDirection()` of `harfbuzzjs` needs `Direction.LTR`. With a string, there is no kerning and no error.
+- TypeScript allows one `*` in the name of a module. That is why settings come before `msdf`.
+- The script of a game has the places of all letters. `rowsOf()` in `src/msdf.ts` writes the kerning in a short form, because Roboto has 7,000 pairs.
+- Raise `VERSION` in `src/msdf.ts` when the same font gives another texture or other numbers.
 - `addWatchFile()` with a folder is right for a build. In dev, Vite would try to import the folder, so `server.watcher` gets it.
 - Raise `VERSION` in `src/atlas.ts` when the same images give other pages, and `PAGE_VERSION` in `src/textures.ts` when the same page gives another file.
 - `sideEffects: false` in `package.json` also counts for files in this folder. The playground has its own `package.json`, or its pages would be empty.
@@ -118,5 +133,7 @@ Run `npm run check` and `npm test` before you say that something is done. After 
 `docs/progress-bar.md` has an example for each engine. After changes there, run them in a browser, behind a server that compresses and sends no `Content-Length`.
 
 `docs/atlas.md` has examples for PixiJS, Phaser and three.js. After changes there, run them in a browser too. Phaser is not installed here, so use a folder outside of this one.
+
+`docs/msdf.md` has examples for PixiJS, three.js, Babylon.js and PlayCanvas. After changes there, or in `HELPER_CODE` of `src/msdf.ts`, run them in a browser, and compare them with the text of the browser. `@babylonjs/addons` and `three-msdf-text-utils` are not installed here.
 
 `docs/web.md` has to match `src/web.ts`, and `docs/game.md` has to match `src/options.ts`. `test/docs.test.ts` checks this, and also examples and links in the documents.

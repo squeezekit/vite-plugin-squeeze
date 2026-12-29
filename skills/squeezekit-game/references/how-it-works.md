@@ -1,14 +1,15 @@
 # How `squeezeGame()` works
 
 1. **Find the engine.** The plugin looks into your `package.json`. The report shows the engines that your code really imports.
-2. **Shrink textures.** It sees PNG and JPEG files in imports, with `?url`, in `import.meta.glob`, in `new URL('./hero.png', import.meta.url)` and in `public/`. A new file is only used when it is smaller.
+2. **Shrink textures.** It sees PNG, JPEG and [KTX2](#ktx2-files) files in imports, with `?url`, in `import.meta.glob`, in `new URL('./hero.png', import.meta.url)` and in `public/`. A new file is only used when it is smaller.
 3. **Create atlases.** An import such as `./sprites/tiles?atlas` becomes one texture with all images of the folder. [More about atlases](atlas.md)
-4. **Shrink the rest.** `squeeze3D()`, `squeezeImages()` and `squeezeFonts()` do their work with settings for games.
-5. **Replace CDNs.** URLs of decoders in your engine, and in your own code, become URLs of files in the build.
-6. **Write sizes.** If your game asks for them, the HTML file gets a list with the size of each file, for a [progress bar](progress-bar.md).
-7. **Measure.** After everything is written, the plugin adds up sizes, looks at textures and models, and compares the result with your budget.
+4. **Draw letters.** An import such as `./fonts/inter.ttf?msdf` becomes a texture for text that is sharp at any size. [More about sharp text](msdf.md)
+5. **Shrink the rest.** `squeeze3D()`, `squeezeImages()` and `squeezeFonts()` do their work with settings for games.
+6. **Replace CDNs.** URLs of decoders in your engine, and in your own code, become URLs of files in the build.
+7. **Write sizes.** If your game asks for them, the HTML file gets a list with the size of each file, for a [progress bar](progress-bar.md).
+8. **Measure.** After everything is written, the plugin adds up sizes, looks at textures and models, and compares the result with your budget.
 
-`vite dev` only creates atlases and sound sprites, because your code needs them. Atlases have the original pixels there. Everything else stays as it is.
+`vite dev` only creates atlases, sound sprites and the letters of fonts, because your code needs them. Atlases have the original pixels there. Everything else stays as it is.
 
 ## Colors and numbers
 
@@ -25,6 +26,25 @@ These files stay as they are: animated images, images with 16 bits, with a color
 ## Files in `public/`
 
 Your code asks for them by name, so they keep it. `hero.png` then has WebP inside, and browsers and engines open it, because they look at the content. An image stays a real PNG when a page, a stylesheet, a web manifest or a `.gltf` file mentions it, or when it has a name such as `favicon` or `og`.
+
+## KTX2 files
+
+A KTX2 file that your script loads, or that is in `public/`, keeps its name, its format, its size and every pixel. The plugin only packs its content better, with Zstandard. How much this saves depends on the program that wrote the file. We measured files from the examples of three.js, Babylon.js and Khronos. For the first two rows, we also unpacked some of them:
+
+| Content                                                                 | Smaller by        |
+| ----------------------------------------------------------------------- | ----------------- |
+| UASTC without Zstandard, as `toktx --encode uastc` writes it            | 6 to 54%          |
+| RGBA or BC3 without Zstandard                                           | 59 to 64%         |
+| UASTC with Zstandard at level 5 or 10                                   | 2 to 8%           |
+| UASTC with Zstandard at level 18, as many tools for glTF files write it | It stays as it is |
+| ETC1S                                                                   | It stays as it is |
+
+Flat drawings save more. The plugin never encodes the pixels again, because they already lost details the first time and would lose more. So `format`, `maxSize` and `encode` do not count for these files.
+
+- **Your engine has to know Zstandard.** A file only gets it when an engine in your `package.json`, or in [`engine`](game.md#engine), opens its format. three.js opens most formats. Babylon.js and PixiJS open Basis Universal and RGBA with 8 bits, and PlayCanvas opens Basis Universal. We compared the pictures before and after in all four.
+- **Your own code** can miss Zstandard when it reads KTX2 files without an engine. Add such files to [`exclude`](game.md#textures).
+
+Textures inside of a glTF model belong to `squeeze3D()`.
 
 ## Small screens
 
@@ -95,11 +115,11 @@ squeezeGame({
 - **Models that the page imports and sends to a worker.** The build prints a warning when they do not work there. Import them in the worker itself, or use the settings above.
 - **Files that your own code reads**, without an engine. Add them to `exclude` of `models`.
 
-**Workers inside of a script**, with `?worker&inline`. They have no address, so they cannot find files of the build. An atlas or a sound sprite that is a file stops the build there, and decoders still come from other servers. Use `new Worker(new URL('…', import.meta.url))` for games.
+**Workers inside of a script**, with `?worker&inline`. They have no address, so they cannot find files of the build. An atlas, a sound sprite or the letters of a font stop the build there when they are a file, and decoders still come from other servers. Use `new Worker(new URL('…', import.meta.url))` for games.
 
 **The start.** `initial` can also contain the script of a worker, such as `'src/game.worker.ts'`. Without it, the report says how large this script is.
 
-`vite dev` creates atlases and sound sprites for workers too.
+`vite dev` creates atlases, sound sprites and letters for workers too.
 
 ## Graphics memory
 
@@ -139,8 +159,6 @@ When the size of the start is not clear, the budget does not guess. It tells you
 **Pixel art.** WebP can blur hard edges. Add such files to [`data`](game.md#textures), and they stay exact.
 
 **Frameworks.** SvelteKit and others write their HTML after the build. The plugin knows the first files of SvelteKit. For others, it only says how large the start is at most.
-
-**Loose KTX2 files.** They stay as they are.
 
 **Fonts that scripts load** in a worker, for example with `Assets.load()`. In the page, [they become WOFF2](https://github.com/squeezekit/vite-plugin-squeeze-fonts/blob/main/docs/how-it-works.md#fonts-in-scripts).
 
