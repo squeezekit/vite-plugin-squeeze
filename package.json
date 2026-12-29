@@ -1,6 +1,6 @@
 {
   "name": "@squeezekit/vite-plugin-squeeze",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Vite plugins that compress the assets of a website or web game at build time: images, textures, glTF models, sounds, videos and fonts. For three.js, PixiJS, Babylon.js and PlayCanvas.",
   "keywords": [
     "audio",
@@ -82,12 +82,12 @@
     "prepack": "npm run build"
   },
   "dependencies": {
-    "@squeezekit/core": "^0.3.0",
-    "@squeezekit/vite-plugin-squeeze-3d": "^0.3.0",
-    "@squeezekit/vite-plugin-squeeze-audio": "^0.3.0",
-    "@squeezekit/vite-plugin-squeeze-fonts": "^0.3.0",
-    "@squeezekit/vite-plugin-squeeze-images": "^0.3.0",
-    "@squeezekit/vite-plugin-squeeze-video": "^0.3.0",
+    "@squeezekit/core": "^0.3.1",
+    "@squeezekit/vite-plugin-squeeze-3d": "^0.4.0",
+    "@squeezekit/vite-plugin-squeeze-audio": "^0.4.0",
+    "@squeezekit/vite-plugin-squeeze-fonts": "^0.4.0",
+    "@squeezekit/vite-plugin-squeeze-images": "^0.4.0",
+    "@squeezekit/vite-plugin-squeeze-video": "^0.4.0",
     "harfbuzzjs": "^1.6.4",
     "magic-string": "^1.5.3",
     "sharp": "^0.35.6",

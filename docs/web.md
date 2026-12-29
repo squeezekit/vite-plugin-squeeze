@@ -30,7 +30,7 @@ Images in HTML, React, Vue, Svelte, Markdown and CSS become AVIF and WebP in sev
 **Type:** `boolean | FontOptions`\
 **Default:** `{ characters: 'split' }`
 
-The characters that your site needs are in a first, small file. Browsers load the rest only when a page needs it, so no letter is lost. These are the [options of `squeezeFonts()`](https://github.com/squeezekit/vite-plugin-squeeze-fonts/blob/main/docs/options.md).
+The characters that your site needs are in a first, small file. Browsers load the rest only when a page needs it, so no letter is lost. Fonts with emoji are divided too, so a page does not load all of them to show one. These are the [options of `squeezeFonts()`](https://github.com/squeezekit/vite-plugin-squeeze-fonts/blob/main/docs/options.md).
 
 ### `video`
 

@@ -2,8 +2,9 @@
 
 This project follows [Semantic Versioning](https://semver.org).
 
-## Unreleased
+## 0.4.0
 
+- Uses the new versions of all single plugins. Some of your files can change that stayed as they were before. These lists say what is new, and how to turn it off: [images](https://github.com/squeezekit/vite-plugin-squeeze-images/blob/main/CHANGELOG.md), [fonts](https://github.com/squeezekit/vite-plugin-squeeze-fonts/blob/main/CHANGELOG.md), [3D models](https://github.com/squeezekit/vite-plugin-squeeze-3d/blob/main/CHANGELOG.md), [sounds](https://github.com/squeezekit/vite-plugin-squeeze-audio/blob/main/CHANGELOG.md) and [videos](https://github.com/squeezekit/vite-plugin-squeeze-video/blob/main/CHANGELOG.md)
 - Games can import a folder as a texture atlas, with `import tiles from './sprites/tiles?atlas'`. It works with PixiJS, Phaser, three.js and other engines, and also in `vite dev`
 - Games can import a font as an MSDF texture, with `import inter from './inter.ttf?msdf'`, for text that is sharp at any size. It works with PixiJS, three.js, Babylon.js and PlayCanvas, and also in `vite dev`
 - Sound sprites work with `squeezeWeb()` and `squeezeGame()`, with `import effects from './effects?sprite'`. They also work when sounds are turned off, and the report counts their memory
